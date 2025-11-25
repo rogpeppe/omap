@@ -27,12 +27,12 @@ func (OrderedCompare[K]) Compare(a, b K) int {
 	return cmp.Compare(a, b)
 }
 
-// A MapInline is a map[K]V ordered according to K's standard Go ordering.
-// The zero value of a MapInline is an empty MapInline ready to use.
-type MapInline[K cmp.Ordered, V any] = MapGeneric[K, V, OrderedCompare[K]]
+// A Map is a map[K]V ordered according to K's standard Go ordering.
+// The zero value of a Map is an empty Map ready to use.
+type Map[K cmp.Ordered, V any] = MapGeneric[K, V, OrderedCompare[K]]
 
-// A Range is a subsequence of keys in a [MapInline].
-type Range[K cmp.Ordered, V any] = RangeFunc[K, V, OrderedCompare[K]]
+// A Range is a subsequence of keys in a [Map].
+type Range[K cmp.Ordered, V any] = RangeGeneric[K, V, OrderedCompare[K]]
 
 // Comparer is used to compare two key values.
 type Comparer[K any] interface {
@@ -561,28 +561,28 @@ func (x *node[K, V]) at(i int) (K, V) {
 	return x.right.at(i - lsz - 1)
 }
 
-// From returns a RangeFunc with lower bound lo, inclusive, and no upper bound.
-func (m *MapGeneric[K, V, C]) From(lo K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, lo: including(lo)}
+// From returns a RangeGeneric with lower bound lo, inclusive, and no upper bound.
+func (m *MapGeneric[K, V, C]) From(lo K) RangeGeneric[K, V, C] {
+	return RangeGeneric[K, V, C]{m: m, lo: including(lo)}
 }
 
-// Above returns a RangeFunc with lower bound lo, exclusive, and no upper bound.
-func (m *MapGeneric[K, V, C]) Above(lo K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, lo: excluding(lo)}
+// Above returns a RangeGeneric with lower bound lo, exclusive, and no upper bound.
+func (m *MapGeneric[K, V, C]) Above(lo K) RangeGeneric[K, V, C] {
+	return RangeGeneric[K, V, C]{m: m, lo: excluding(lo)}
 }
 
-// To returns a RangeFunc with upper bound hi, inclusive, and no lower bound.
-func (m *MapGeneric[K, V, C]) To(hi K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, hi: including(hi)}
+// To returns a RangeGeneric with upper bound hi, inclusive, and no lower bound.
+func (m *MapGeneric[K, V, C]) To(hi K) RangeGeneric[K, V, C] {
+	return RangeGeneric[K, V, C]{m: m, hi: including(hi)}
 }
 
-// Below returns a RangeFunc with upper bound hi, exclusive, and no lower bound.
-func (m *MapGeneric[K, V, C]) Below(hi K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, hi: excluding(hi)}
+// Below returns a RangeGeneric with upper bound hi, exclusive, and no lower bound.
+func (m *MapGeneric[K, V, C]) Below(hi K) RangeGeneric[K, V, C] {
+	return RangeGeneric[K, V, C]{m: m, hi: excluding(hi)}
 }
 
-// A RangeFunc is a subsequence of keys in a [MapFunc].
-type RangeFunc[K, V any, C Comparer[K]] struct {
+// A RangeGeneric is a subsequence of keys in a [MapFunc].
+type RangeGeneric[K, V any, C Comparer[K]] struct {
 	m      *MapGeneric[K, V, C]
 	lo, hi bound[K]
 }
@@ -601,7 +601,7 @@ func excluding[K any](k K) bound[K] {
 	return bound[K]{k, true, false}
 }
 
-func (r RangeFunc[K, V, C]) inHi(k K) bool {
+func (r RangeGeneric[K, V, C]) inHi(k K) bool {
 	if !r.hi.present {
 		return true
 	}
@@ -611,7 +611,7 @@ func (r RangeFunc[K, V, C]) inHi(k K) bool {
 	return r.m.cmp.Compare(k, r.hi.key) < 0
 }
 
-func (r RangeFunc[K, V, C]) inLo(k K) bool {
+func (r RangeGeneric[K, V, C]) inLo(k K) bool {
 	if !r.lo.present {
 		return true
 	}
@@ -621,10 +621,10 @@ func (r RangeFunc[K, V, C]) inLo(k K) bool {
 	return r.m.cmp.Compare(k, r.lo.key) > 0
 }
 
-// To returns a RangeFunc with upper bound hi, inclusive and the same lower bound
+// To returns a RangeGeneric with upper bound hi, inclusive and the same lower bound
 // as r.
 // It panics if r already has an upper bound.
-func (r RangeFunc[K, V, C]) To(hi K) RangeFunc[K, V, C] {
+func (r RangeGeneric[K, V, C]) To(hi K) RangeGeneric[K, V, C] {
 	if r.hi.present {
 		panic("range already has an upper bound")
 	}
@@ -632,10 +632,10 @@ func (r RangeFunc[K, V, C]) To(hi K) RangeFunc[K, V, C] {
 	return r
 }
 
-// Below returns a RangeFunc with upper bound hi, exclusive and the same lower bound
+// Below returns a RangeGeneric with upper bound hi, exclusive and the same lower bound
 // as r.
 // It panics if r already has an upper bound.
-func (r RangeFunc[K, V, C]) Below(hi K) RangeFunc[K, V, C] {
+func (r RangeGeneric[K, V, C]) Below(hi K) RangeGeneric[K, V, C] {
 	if r.hi.present {
 		panic("range already has an upper bound")
 	}
@@ -645,7 +645,7 @@ func (r RangeFunc[K, V, C]) Below(hi K) RangeFunc[K, V, C] {
 
 // Min returns the minimum key from r's underlying map that is in r and true.
 // If m is empty, the second return value is false.
-func (r RangeFunc[K, V, C]) Min() (K, bool) {
+func (r RangeGeneric[K, V, C]) Min() (K, bool) {
 	if x := r.minNode(); x != nil {
 		return x.key, true
 	}
@@ -654,7 +654,7 @@ func (r RangeFunc[K, V, C]) Min() (K, bool) {
 
 // minNode returns the node with the smallest key in r,
 // or nil if r is empty.
-func (r RangeFunc[K, V, C]) minNode() *node[K, V] {
+func (r RangeGeneric[K, V, C]) minNode() *node[K, V] {
 	x := r.m.root
 	if x == nil {
 		return nil
@@ -678,7 +678,7 @@ func (r RangeFunc[K, V, C]) minNode() *node[K, V] {
 
 // Max returns the maximum key from r's underlying map that is in r and true.
 // If m is empty, the second return value is false.
-func (r RangeFunc[K, V, C]) Max() (K, bool) {
+func (r RangeGeneric[K, V, C]) Max() (K, bool) {
 	if x := r.maxNode(); x != nil {
 		return x.key, true
 	}
@@ -687,7 +687,7 @@ func (r RangeFunc[K, V, C]) Max() (K, bool) {
 
 // maxNode returns the node with the largest key in r,
 // or nil if r is empty.
-func (r RangeFunc[K, V, C]) maxNode() *node[K, V] {
+func (r RangeGeneric[K, V, C]) maxNode() *node[K, V] {
 	x := r.m.root
 	if x == nil {
 		return nil
@@ -710,14 +710,14 @@ func (r RangeFunc[K, V, C]) maxNode() *node[K, V] {
 }
 
 // Clear deletes all the entries in r from r's underlying map.
-func (r RangeFunc[K, V, C]) Clear() {
+func (r RangeGeneric[K, V, C]) Clear() {
 	r.m.deleteRange(r.lo, r.hi)
 	r.m.gen++
 }
 
 // All returns an iterator over r's underlying map from smallest to largest key in r.
 // See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r RangeFunc[K, V, C]) All() iter.Seq2[K, V] {
+func (r RangeGeneric[K, V, C]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		m := r.m
 		x := m.root
@@ -743,7 +743,7 @@ func (r RangeFunc[K, V, C]) All() iter.Seq2[K, V] {
 
 // Backward returns an iterator over r's underlying map from largest to smallest key in r.
 // See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r RangeFunc[K, V, C]) Backward() iter.Seq2[K, V] {
+func (r RangeGeneric[K, V, C]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		m := r.m
 		x := m.root

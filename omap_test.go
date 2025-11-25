@@ -20,7 +20,7 @@ import (
 
 func TestGet(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		for k, want := range slice {
 			v, ok := m.Get(k)
@@ -41,7 +41,7 @@ func TestSet(t *testing.T) {
 		}
 	}
 
-	m := new(MapInline[int, int])
+	m := new(Map[int, int])
 	check(m.Set(1, 10))(0, true)
 	check(m.Set(2, 20))(0, true)
 	check(m.Set(1, 5))(10, false)
@@ -50,7 +50,7 @@ func TestSet(t *testing.T) {
 
 func TestMin(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		permute(m, N)
 		have, ok := m.Min()
 		want := 1
@@ -67,7 +67,7 @@ func TestMin(t *testing.T) {
 
 func TestMax(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		permute(m, N)
 		have, ok := m.Max()
 		want := 2*N - 1
@@ -85,7 +85,7 @@ func TestMax(t *testing.T) {
 func TestMinRange(t *testing.T) {
 	for N := range 11 {
 		for blo, bhi := range bounds(N) {
-			m := new(MapInline[int, int])
+			m := new(Map[int, int])
 			_, slice := permute(m, N)
 			r := Range[int, int]{m, blo, bhi}
 			have, ok := r.Min()
@@ -109,7 +109,7 @@ func TestMinRange(t *testing.T) {
 func TestMaxRange(t *testing.T) {
 	for N := range 11 {
 		for blo, bhi := range bounds(N) {
-			m := new(MapInline[int, int])
+			m := new(Map[int, int])
 			_, slice := permute(m, N)
 			r := Range[int, int]{m, blo, bhi}
 			have, ok := r.Max()
@@ -134,7 +134,7 @@ func TestMaxRange(t *testing.T) {
 
 func TestAll(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		var have []int
 		for k, v := range m.All() {
@@ -155,7 +155,7 @@ func TestAll(t *testing.T) {
 
 func TestBackward(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		var have []int
 		for k, v := range m.Backward() {
@@ -176,7 +176,7 @@ func TestBackward(t *testing.T) {
 }
 
 func TestAllRange(t *testing.T) {
-	check := func(m *MapInline[int, int], slice []int, blo, bhi bound[int]) {
+	check := func(m *Map[int, int], slice []int, blo, bhi bound[int]) {
 		var have []int
 		r := Range[int, int]{m, blo, bhi}
 		for k, v := range r.All() {
@@ -200,7 +200,7 @@ func TestAllRange(t *testing.T) {
 	}
 
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		for blo, bhi := range bounds(len(slice)) {
 			check(m, slice, blo, bhi)
@@ -209,7 +209,7 @@ func TestAllRange(t *testing.T) {
 }
 
 func TestBackwardRange(t *testing.T) {
-	check := func(m *MapInline[int, int], slice []int, blo, bhi bound[int]) {
+	check := func(m *Map[int, int], slice []int, blo, bhi bound[int]) {
 		var have []int
 		r := Range[int, int]{m, blo, bhi}
 		for k, v := range r.Backward() {
@@ -234,7 +234,7 @@ func TestBackwardRange(t *testing.T) {
 	}
 
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		for blo, bhi := range bounds(len(slice)) {
 			check(m, slice, blo, bhi)
@@ -243,7 +243,7 @@ func TestBackwardRange(t *testing.T) {
 }
 
 func TestDelete(t *testing.T) {
-	checkLen := func(m *MapInline[int, int], n int) {
+	checkLen := func(m *Map[int, int], n int) {
 		t.Helper()
 		if m.Len() != n {
 			t.Errorf("m.Len() = %d, want %d", m.Len(), n)
@@ -251,7 +251,7 @@ func TestDelete(t *testing.T) {
 	}
 
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		checkLen(m, 0)
 		_, slice := permute(m, N)
 		checkLen(m, N)
@@ -276,7 +276,7 @@ func TestDelete(t *testing.T) {
 }
 
 func TestClone(t *testing.T) {
-	equal := func(m1, m2 *MapInline[int, int]) bool {
+	equal := func(m1, m2 *Map[int, int]) bool {
 		if m1.Len() != m2.Len() {
 			return false
 		}
@@ -292,7 +292,7 @@ func TestClone(t *testing.T) {
 	}
 
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		permute(m, N)
 		if !equal(m, m.Clone()) {
 			t.Errorf("N=%d: not equal", N)
@@ -303,7 +303,7 @@ func TestClone(t *testing.T) {
 func TestDeleteRange(t *testing.T) {
 	check := func(N int, blo, bhi bound[int], clearReverse bool) {
 		t.Helper()
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		r := Range[int, int]{m, blo, bhi}
 		_, slice := permute(m, N)
 		if clearReverse {
@@ -336,7 +336,7 @@ func TestAllDeleteRange(t *testing.T) {
 	for _, mode := range []string{"prev", "current", "next", "clear"} {
 		for N := range 8 {
 			for target := 1; target <= 2*N-1; target += 2 {
-				m := new(MapInline[int, int])
+				m := new(Map[int, int])
 				_, slice := permute(m, N)
 				var have []int
 				for k := range m.All() {
@@ -357,7 +357,7 @@ func TestBackwardDeleteRange(t *testing.T) {
 	for _, mode := range []string{"prev", "current", "next", "clear"} {
 		for N := range 8 {
 			for target := 1; target <= 2*N-1; target += 2 {
-				m := new(MapInline[int, int])
+				m := new(Map[int, int])
 				_, slice := permute(m, N)
 				var have []int
 				var deleteLo, deleteHi int
@@ -378,7 +378,7 @@ func TestBackwardDeleteRange(t *testing.T) {
 
 func TestAt(t *testing.T) {
 	for N := range 11 {
-		m := new(MapInline[int, int])
+		m := new(Map[int, int])
 		_, slice := permute(m, N)
 		var haveKeys, haveVals []int
 		for i := 0; i < N; i++ {
@@ -403,7 +403,7 @@ func TestAt(t *testing.T) {
 }
 
 func TestRangeCreation(t *testing.T) {
-	m := new(MapInline[int, int])
+	m := new(Map[int, int])
 
 	for _, tc := range []struct {
 		r    Range[int, int]
@@ -427,7 +427,7 @@ func TestRangeCreation(t *testing.T) {
 
 func TestBounds(t *testing.T) {
 	got := map[string]bool{}
-	m := new(MapInline[int, int])
+	m := new(Map[int, int])
 	for blo, bhi := range bounds(2) {
 		got[rdump(Range[int, int]{m, blo, bhi})] = true
 	}
@@ -477,7 +477,7 @@ func TestIn(t *testing.T) {
 }
 
 func TestRangeString(t *testing.T) {
-	m := new(MapInline[int, int])
+	m := new(Map[int, int])
 	for _, test := range []struct {
 		r    Range[int, int]
 		want string
@@ -527,7 +527,7 @@ func TestMapFuncCustomCompare(t *testing.T) {
 	}
 }
 
-func clearRange(m *MapInline[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
+func clearRange(m *Map[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
 	if k != target {
 		return 0, 0
 	}
@@ -570,7 +570,7 @@ func checkSize[K, V any](t *testing.T, x *node[K, V]) {
 	}
 }
 
-func rdump[K, V any, C Comparer[K]](r RangeFunc[K, V, C]) string {
+func rdump[K, V any, C Comparer[K]](r RangeGeneric[K, V, C]) string {
 	var b strings.Builder
 	if !r.lo.present {
 		b.WriteString("(-∞")
@@ -596,7 +596,7 @@ func rdump[K, V any, C Comparer[K]](r RangeFunc[K, V, C]) string {
 	return b.String()
 }
 
-func permute(m *MapInline[int, int], n int) (perm, slice []int) {
+func permute(m *Map[int, int], n int) (perm, slice []int) {
 	perm = rand.Perm(n)
 	slice = make([]int, 2*n+1)
 	for i, x := range perm {
@@ -611,7 +611,7 @@ func permute(m *MapInline[int, int], n int) (perm, slice []int) {
 	return perm, slice
 }
 
-func dump(m *MapInline[int, int]) string {
+func dump(m *Map[int, int]) string {
 	var buf bytes.Buffer
 	var walk func(*node[int, int])
 	walk = func(x *node[int, int]) {

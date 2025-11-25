@@ -22,7 +22,7 @@ func BenchmarkInlineInsert(b *testing.B) {
 	b.StartTimer()
 	i := 0
 	for i < b.N {
-		var m MapInline[int, int]
+		var m Map[int, int]
 		for _, item := range insertP {
 			m.Set(item, item)
 			i++
@@ -304,17 +304,17 @@ func BenchmarkFuncAscend(b *testing.B) {
 	}
 }
 
-func randInlineMap(size int) (*MapInline[int, int], []int) {
+func randInlineMap(size int) (*Map[int, int], []int) {
 	insertP := rand.Perm(size)
-	var m MapInline[int, int]
+	var m Map[int, int]
 	for _, item := range insertP {
 		m.Set(item, item)
 	}
 	return &m, insertP
 }
 
-func newInlineMap(els []int) *MapInline[int, int] {
-	var m MapInline[int, int]
+func newInlineMap(els []int) *Map[int, int] {
+	var m Map[int, int]
 	for _, item := range els {
 		m.Set(item, item)
 	}

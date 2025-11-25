@@ -11,8 +11,8 @@ import (
 	"github.com/jba/omap"
 )
 
-func ExampleMapInline_All() {
-	var m omap.MapInline[int, string]
+func ExampleMap_All() {
+	var m omap.Map[int, string]
 	m.Set(1, "one")
 	m.Set(2, "two")
 	m.Set(3, "three")
@@ -27,8 +27,8 @@ func ExampleMapInline_All() {
 	// 3 three
 }
 
-func ExampleMapInline_From() {
-	var m omap.MapInline[int, string]
+func ExampleMap_From() {
+	var m omap.Map[int, string]
 	m.Set(1, "one")
 	m.Set(2, "two")
 	m.Set(3, "three")
@@ -43,7 +43,7 @@ func ExampleMapInline_From() {
 }
 
 func ExampleRange_Below() {
-	var m omap.MapInline[int, string]
+	var m omap.Map[int, string]
 	m.Set(1, "one")
 	m.Set(2, "two")
 	m.Set(3, "three")
