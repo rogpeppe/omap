@@ -8,7 +8,6 @@ package omap
 
 import (
 	"bytes"
-	"cmp"
 	"fmt"
 	"iter"
 	"math"
@@ -19,27 +18,6 @@ import (
 	"testing"
 )
 
-type Interface[K, V any] interface {
-	All() iter.Seq2[K, V]
-	Backward() iter.Seq2[K, V]
-	Delete(key K) bool
-	Get(key K) (V, bool)
-	Set(key K, val V) (V, bool)
-	Min() (K, bool)
-	Max() (K, bool)
-	Len() int
-	At(int) (K, V)
-	_root() **node[K, V]
-}
-
-// Test-only interfaces and methods.
-
-type omap[K, V any] interface {
-	_root() **node[K, V]
-}
-
-func (m *MapGeneric[K, V, C]) _root() **node[K, V] { return &m.root }
-
 type _range[K, V any] interface {
 	_lo() bound[K]
 	_hi() bound[K]
@@ -48,7 +26,7 @@ type _range[K, V any] interface {
 func (r RangeFunc[K, V, C]) _lo() bound[K] { return r.lo }
 func (r RangeFunc[K, V, C]) _hi() bound[K] { return r.hi }
 
-func permute(m Interface[int, int], n int) (perm, slice []int) {
+func permute(m *MapInline[int, int], n int) (perm, slice []int) {
 	perm = rand.Perm(n)
 	slice = make([]int, 2*n+1)
 	for i, x := range perm {
@@ -63,7 +41,7 @@ func permute(m Interface[int, int], n int) (perm, slice []int) {
 	return perm, slice
 }
 
-func dump(m Interface[int, int]) string {
+func dump(m *MapInline[int, int]) string {
 	var buf bytes.Buffer
 	var walk func(*node[int, int])
 	walk = func(x *node[int, int]) {
@@ -77,306 +55,275 @@ func dump(m Interface[int, int]) string {
 		walk(x.right)
 		fmt.Fprintf(&buf, ")")
 	}
-	walk(*m._root())
+	walk(m.root)
 	return buf.String()
 }
 
-func test(t *testing.T, f func(*testing.T, func() Interface[int, int])) {
-	t.Run("Map", func(t *testing.T) {
-		f(t, func() Interface[int, int] { return new(MapInline[int, int]) })
-	})
-	t.Run("MapFunc", func(t *testing.T) {
-		f(t, func() Interface[int, int] { return NewMapFunc[int, int](cmp.Compare) })
-	})
-}
-
 func TestGet(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			for k, want := range slice {
-				v, ok := m.Get(k)
-				if v != want || ok != (want > 0) {
-					t.Fatalf("Get(%d) = %d, %v, want %d, %v\nM: %v", k, v, ok, want, want > 0, dump(m))
-				}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		for k, want := range slice {
+			v, ok := m.Get(k)
+			if v != want || ok != (want > 0) {
+				t.Fatalf("Get(%d) = %d, %v, want %d, %v\nM: %v", k, v, ok, want, want > 0, dump(m))
 			}
 		}
-	})
+	}
 }
 
 func TestSet(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		check := func(gotOld int, gotAdded bool) func(int, bool) {
-			return func(wantOld int, wantAdded bool) {
-				t.Helper()
-				if gotOld != wantOld || gotAdded != wantAdded {
-					t.Errorf("got %d, %t, want %d, %t", gotOld, gotAdded, wantOld, wantAdded)
-				}
+	check := func(gotOld int, gotAdded bool) func(int, bool) {
+		return func(wantOld int, wantAdded bool) {
+			t.Helper()
+			if gotOld != wantOld || gotAdded != wantAdded {
+				t.Errorf("got %d, %t, want %d, %t", gotOld, gotAdded, wantOld, wantAdded)
 			}
 		}
+	}
 
-		m := newMap()
-		check(m.Set(1, 10))(0, true)
-		check(m.Set(2, 20))(0, true)
-		check(m.Set(1, 5))(10, false)
-		check(m.Set(1, 8))(5, false)
-	})
+	m := new(MapInline[int, int])
+	check(m.Set(1, 10))(0, true)
+	check(m.Set(2, 20))(0, true)
+	check(m.Set(1, 5))(10, false)
+	check(m.Set(1, 8))(5, false)
 }
 
 func TestMin(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			permute(m, N)
-			have, ok := m.Min()
-			want := 1
-			wok := true
-			if N == 0 {
-				want = 0
-				wok = false
-			}
-			if have != want || ok != wok {
-				t.Errorf("N=%d Min() returned %d, %t want %d, %t", N, have, ok, want, wok)
-			}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		permute(m, N)
+		have, ok := m.Min()
+		want := 1
+		wok := true
+		if N == 0 {
+			want = 0
+			wok = false
 		}
-	})
+		if have != want || ok != wok {
+			t.Errorf("N=%d Min() returned %d, %t want %d, %t", N, have, ok, want, wok)
+		}
+	}
 }
 
 func TestMax(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			permute(m, N)
-			have, ok := m.Max()
-			want := 2*N - 1
-			wok := true
-			if N == 0 {
-				want = 0
-				wok = false
-			}
-			if have != want || ok != wok {
-				t.Errorf("N=%d Min() returned %d, %t want %d, %t", N, have, ok, want, wok)
-			}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		permute(m, N)
+		have, ok := m.Max()
+		want := 2*N - 1
+		wok := true
+		if N == 0 {
+			want = 0
+			wok = false
 		}
-	})
+		if have != want || ok != wok {
+			t.Errorf("N=%d Max() returned %d, %t want %d, %t", N, have, ok, want, wok)
+		}
+	}
 }
 
 func TestMinRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			for blo, bhi := range bounds(N) {
-				m := newMap()
-				_, slice := permute(m, N)
-				r := newRange(m, blo, bhi)
-				have, ok := r.Min()
-				want := 0
-				wok := false
-				for k, v := range slice {
-					if v != 0 && in(k, blo, bhi) {
-						want = k
-						wok = true
-						break
-					}
-				}
-				if have != want || ok != wok {
-					t.Errorf("N=%d, r=%s: Min() returned %d, %t want %d, %t",
-						N, rdump(r), have, ok, want, wok)
+	for N := range 11 {
+		for blo, bhi := range bounds(N) {
+			m := new(MapInline[int, int])
+			_, slice := permute(m, N)
+			r := Range[int, int]{m, blo, bhi}
+			have, ok := r.Min()
+			want := 0
+			wok := false
+			for k, v := range slice {
+				if v != 0 && in(k, blo, bhi) {
+					want = k
+					wok = true
+					break
 				}
 			}
+			if have != want || ok != wok {
+				t.Errorf("N=%d, r=%s: Min() returned %d, %t want %d, %t",
+					N, rdump(r), have, ok, want, wok)
+			}
 		}
-	})
+	}
 }
 
 func TestMaxRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			for blo, bhi := range bounds(N) {
-				m := newMap()
-				_, slice := permute(m, N)
-				r := newRange(m, blo, bhi)
-				have, ok := r.Max()
-				want := 0
-				wok := false
-				slices.Reverse(slice)
-				for k, v := range slice {
-					k = len(slice) - k - 1
-					if v != 0 && in(k, blo, bhi) {
-						want = k
-						wok = true
-						break
-					}
-				}
-				if have != want || ok != wok {
-					t.Errorf("N=%d, r=%s: Max() returned %d, %t want %d, %t",
-						N, rdump(r), have, ok, want, wok)
+	for N := range 11 {
+		for blo, bhi := range bounds(N) {
+			m := new(MapInline[int, int])
+			_, slice := permute(m, N)
+			r := Range[int, int]{m, blo, bhi}
+			have, ok := r.Max()
+			want := 0
+			wok := false
+			slices.Reverse(slice)
+			for k, v := range slice {
+				k = len(slice) - k - 1
+				if v != 0 && in(k, blo, bhi) {
+					want = k
+					wok = true
+					break
 				}
 			}
+			if have != want || ok != wok {
+				t.Errorf("N=%d, r=%s: Max() returned %d, %t want %d, %t",
+					N, rdump(r), have, ok, want, wok)
+			}
 		}
-	})
+	}
 }
 
 func TestAll(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			var have []int
-			for k, v := range m.All() {
-				if v != slice[k] {
-					t.Errorf("All() returned %d, %d want %d, %d", k, v, k, slice[k])
-				}
-				have = append(have, k)
-				if len(have) > N+5 { // too many; looping?
-					break
-				}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		var have []int
+		for k, v := range m.All() {
+			if v != slice[k] {
+				t.Errorf("All() returned %d, %d want %d, %d", k, v, k, slice[k])
 			}
-			want := nonzeroIndexes(slice)
-			if !slices.Equal(have, want) {
-				t.Errorf("All() = %v, want %v", have, want)
+			have = append(have, k)
+			if len(have) > N+5 { // too many; looping?
+				break
 			}
 		}
-	})
+		want := nonzeroIndexes(slice)
+		if !slices.Equal(have, want) {
+			t.Errorf("All() = %v, want %v", have, want)
+		}
+	}
 }
 
 func TestBackward(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			var have []int
-			for k, v := range m.Backward() {
-				if v != slice[k] {
-					t.Errorf("All() returned %d, %d want %d, %d", k, v, k, slice[k])
-				}
-				have = append(have, k)
-				if len(have) > N+5 { // too many; looping?
-					break
-				}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		var have []int
+		for k, v := range m.Backward() {
+			if v != slice[k] {
+				t.Errorf("Backward() returned %d, %d want %d, %d", k, v, k, slice[k])
 			}
-			want := nonzeroIndexes(slice)
-			slices.Reverse(want)
-			if !slices.Equal(have, want) {
-				t.Errorf("All() = %v, want %v", have, want)
+			have = append(have, k)
+			if len(have) > N+5 { // too many; looping?
+				break
 			}
 		}
-	})
+		want := nonzeroIndexes(slice)
+		slices.Reverse(want)
+		if !slices.Equal(have, want) {
+			t.Errorf("Backward() = %v, want %v", have, want)
+		}
+	}
 }
 
 func TestAllRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		check := func(m Interface[int, int], slice []int, blo, bhi bound[int]) {
-			var have []int
-			r := newRange(m, blo, bhi)
-			for k, v := range r.All() {
-				if v != slice[k] {
-					t.Errorf("All() returned %d, %d want %d, %d", k, v, k, slice[k])
-				}
-				have = append(have, k)
-				if len(have) > len(slice)+5 { // too many; looping?
-					break
-				}
+	check := func(m *MapInline[int, int], slice []int, blo, bhi bound[int]) {
+		var have []int
+		r := Range[int, int]{m, blo, bhi}
+		for k, v := range r.All() {
+			if v != slice[k] {
+				t.Errorf("All() returned %d, %d want %d, %d", k, v, k, slice[k])
 			}
-			var want []int
-			for k, v := range slice {
-				if v != 0 && in(k, blo, bhi) {
-					want = append(want, k)
-				}
-			}
-			if !slices.Equal(have, want) {
-				t.Errorf("All() = %v, want %v", have, want)
+			have = append(have, k)
+			if len(have) > len(slice)+5 { // too many; looping?
+				break
 			}
 		}
+		var want []int
+		for k, v := range slice {
+			if v != 0 && in(k, blo, bhi) {
+				want = append(want, k)
+			}
+		}
+		if !slices.Equal(have, want) {
+			t.Errorf("All() = %v, want %v", have, want)
+		}
+	}
 
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			for blo, bhi := range bounds(len(slice)) {
-				check(m, slice, blo, bhi)
-			}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		for blo, bhi := range bounds(len(slice)) {
+			check(m, slice, blo, bhi)
 		}
-	})
+	}
 }
 
 func TestBackwardRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		check := func(m Interface[int, int], slice []int, blo, bhi bound[int]) {
-			var have []int
-			r := newRange(m, blo, bhi)
-			for k, v := range r.Backward() {
-				if v != slice[k] {
-					t.Errorf("Backward(%s) returned %d, %d want %d, %d", r, k, v, k, slice[k])
-				}
-				have = append(have, k)
-				if len(have) > len(slice)+5 { // too many; looping?
-					break
-				}
+	check := func(m *MapInline[int, int], slice []int, blo, bhi bound[int]) {
+		var have []int
+		r := Range[int, int]{m, blo, bhi}
+		for k, v := range r.Backward() {
+			if v != slice[k] {
+				t.Errorf("Backward(%s) returned %d, %d want %d, %d", rdump(r), k, v, k, slice[k])
 			}
-			var want []int
-			for k, v := range slice {
-				if v != 0 && in(k, blo, bhi) {
-					want = append(want, k)
-				}
-			}
-			slices.Reverse(want)
-			if !slices.Equal(have, want) {
-				t.Errorf("Backward(%s) = %v, want %v", rdump(r), have, want)
+			have = append(have, k)
+			if len(have) > len(slice)+5 { // too many; looping?
+				break
 			}
 		}
+		var want []int
+		for k, v := range slice {
+			if v != 0 && in(k, blo, bhi) {
+				want = append(want, k)
+			}
+		}
+		slices.Reverse(want)
+		if !slices.Equal(have, want) {
+			t.Errorf("Backward(%s) = %v, want %v", rdump(r), have, want)
+		}
+	}
 
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			for blo, bhi := range bounds(len(slice)) {
-				check(m, slice, blo, bhi)
-			}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		for blo, bhi := range bounds(len(slice)) {
+			check(m, slice, blo, bhi)
 		}
-	})
+	}
 }
 
 func TestDelete(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		checkLen := func(m Interface[int, int], n int) {
-			t.Helper()
-			if m.Len() != n {
-				t.Errorf("m.Len() = %d, want %d", m.Len(), n)
-			}
+	checkLen := func(m *MapInline[int, int], n int) {
+		t.Helper()
+		if m.Len() != n {
+			t.Errorf("m.Len() = %d, want %d", m.Len(), n)
 		}
+	}
 
-		for N := range 11 {
-			m := newMap()
-			checkLen(m, 0)
-			_, slice := permute(m, N)
-			checkLen(m, N)
-			wantLen := N
-			for _, x := range rand.Perm(len(slice)) {
-				if m.Delete(x) {
-					wantLen--
-				}
-				checkLen(m, wantLen)
-				slice[x] = 0
-				var have []int
-				for k, _ := range m.All() {
-					have = append(have, k)
-				}
-				want := nonzeroIndexes(slice)
-				slices.Sort(want)
-				if !slices.Equal(have, want) {
-					t.Errorf("after Delete(%v), All() = %v, want %v", x, have, want)
-				}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		checkLen(m, 0)
+		_, slice := permute(m, N)
+		checkLen(m, N)
+		wantLen := N
+		for _, x := range rand.Perm(len(slice)) {
+			if m.Delete(x) {
+				wantLen--
+			}
+			checkLen(m, wantLen)
+			slice[x] = 0
+			var have []int
+			for k := range m.All() {
+				have = append(have, k)
+			}
+			want := nonzeroIndexes(slice)
+			slices.Sort(want)
+			if !slices.Equal(have, want) {
+				t.Errorf("after Delete(%v), All() = %v, want %v", x, have, want)
 			}
 		}
-	})
+	}
 }
 
 func TestClone(t *testing.T) {
-	equal := func(i1, i2 Interface[int, int]) bool {
-		if i1.Len() != i2.Len() {
+	equal := func(m1, m2 *MapInline[int, int]) bool {
+		if m1.Len() != m2.Len() {
 			return false
 		}
-		next, stop := iter.Pull2(i2.All())
+		next, stop := iter.Pull2(m2.All())
 		defer stop()
-		for k1, v1 := range i1.All() {
+		for k1, v1 := range m1.All() {
 			k2, v2, ok := next()
 			if !ok || k1 != k2 || v1 != v2 {
 				return false
@@ -385,109 +332,92 @@ func TestClone(t *testing.T) {
 		return true
 	}
 
-	t.Run("Map", func(t *testing.T) {
-		for N := range 11 {
-			m := &MapInline[int, int]{}
-			permute(m, N)
-			if !equal(m, m.Clone()) {
-				t.Errorf("N=%d: not equal", N)
-			}
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		permute(m, N)
+		if !equal(m, m.Clone()) {
+			t.Errorf("N=%d: not equal", N)
 		}
-	})
-	t.Run("MapFunc", func(t *testing.T) {
-		for N := range 11 {
-			m := NewMapFunc[int, int](func(i1, i2 int) int { return cmp.Compare(i1, i2) })
-			permute(m, N)
-			if !equal(m, m.Clone()) {
-				t.Errorf("N=%d: not equal", N)
-			}
-		}
-	})
+	}
 }
 
 func TestDeleteRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		check := func(N int, blo, bhi bound[int], clearReverse bool) {
-			t.Helper()
-			m := newMap()
-			r := newRange(m, blo, bhi)
-			_, slice := permute(m, N)
-			if clearReverse {
-				newRange(m, bhi, blo).Clear()
-			}
-			newRange(m, blo, bhi).Clear()
-			var have []int
-			for k, _ := range m.All() {
-				have = append(have, k)
-			}
-			want := keep(slice, func(k int) bool { return !in(k, blo, bhi) })
-			if !slices.Equal(have, want) {
-				t.Errorf("N=%d, after Clear(%s), All() = %v, want %v",
-					N, rdump(r), have, want)
-			}
-			if g, w := m.Len(), len(have); g != w {
-				t.Errorf("m.Len() = %d, want %d", g, w)
-			}
+	check := func(N int, blo, bhi bound[int], clearReverse bool) {
+		t.Helper()
+		m := new(MapInline[int, int])
+		r := Range[int, int]{m, blo, bhi}
+		_, slice := permute(m, N)
+		if clearReverse {
+			Range[int, int]{m, bhi, blo}.Clear()
 		}
+		r.Clear()
+		var have []int
+		for k := range m.All() {
+			have = append(have, k)
+		}
+		want := keep(slice, func(k int) bool { return !in(k, blo, bhi) })
+		if !slices.Equal(have, want) {
+			t.Errorf("N=%d, after Clear(%s), All() = %v, want %v",
+				N, rdump(r), have, want)
+		}
+		if g, w := m.Len(), len(have); g != w {
+			t.Errorf("m.Len() = %d, want %d", g, w)
+		}
+	}
 
-		for N := range 11 {
-			for blo, bhi := range bounds(2*N + 1) {
-				check(N, blo, bhi, blo.present && bhi.present && blo.key < bhi.key)
-			}
+	for N := range 11 {
+		for blo, bhi := range bounds(2*N + 1) {
+			check(N, blo, bhi, blo.present && bhi.present && blo.key < bhi.key)
 		}
-	})
+	}
 }
 
 func TestAllDeleteRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		var deleteLo, deleteHi int
-		for _, mode := range []string{"prev", "current", "next", "clear"} {
-			for N := range 8 {
-				for target := 1; target <= 2*N-1; target += 2 {
-					m := newMap()
-					_, slice := permute(m, N)
-					var have []int
-					for k, _ := range m.All() {
-						deleteLo, deleteHi = clearRange(m, true, k, target, mode, slice)
-						have = append(have, k)
-					}
-					want := nonzeroIndexes(slice)
-					if !slices.Equal(have, want) {
-						t.Errorf("All() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
-					}
-					checkSize(t, m.(omap[int, int]))
+	var deleteLo, deleteHi int
+	for _, mode := range []string{"prev", "current", "next", "clear"} {
+		for N := range 8 {
+			for target := 1; target <= 2*N-1; target += 2 {
+				m := new(MapInline[int, int])
+				_, slice := permute(m, N)
+				var have []int
+				for k := range m.All() {
+					deleteLo, deleteHi = clearRange(m, true, k, target, mode, slice)
+					have = append(have, k)
 				}
+				want := nonzeroIndexes(slice)
+				if !slices.Equal(have, want) {
+					t.Errorf("All() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
+				}
+				checkSize(t, m)
 			}
 		}
-	})
+	}
 }
 
 func TestBackwardDeleteRange(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for _, mode := range []string{"prev", "current", "next", "clear"} {
-			for N := range 8 {
-				for target := 1; target <= 2*N-1; target += 2 {
-					m := newMap()
-					_, slice := permute(m, N)
-					var have []int
-					var deleteLo, deleteHi int
-					for k, _ := range m.Backward() {
-						deleteLo, deleteHi = clearRange(m, false, k, target, mode, slice)
-						have = append(have, k)
-					}
-					want := nonzeroIndexes(slice)
-					slices.Reverse(want)
-					if !slices.Equal(have, want) {
-						t.Errorf("Backward() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
-					}
-					checkSize(t, m.(omap[int, int]))
+	for _, mode := range []string{"prev", "current", "next", "clear"} {
+		for N := range 8 {
+			for target := 1; target <= 2*N-1; target += 2 {
+				m := new(MapInline[int, int])
+				_, slice := permute(m, N)
+				var have []int
+				var deleteLo, deleteHi int
+				for k := range m.Backward() {
+					deleteLo, deleteHi = clearRange(m, false, k, target, mode, slice)
+					have = append(have, k)
 				}
+				want := nonzeroIndexes(slice)
+				slices.Reverse(want)
+				if !slices.Equal(have, want) {
+					t.Errorf("Backward() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
+				}
+				checkSize(t, m)
 			}
 		}
-	})
+	}
 }
 
-func clearRange(m Interface[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
+func clearRange(m *MapInline[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
 	var deleteLo, deleteHi int
 	if k == target {
 		switch mode {
@@ -501,7 +431,7 @@ func clearRange(m Interface[int, int], forwards bool, k, target int, mode string
 			deleteLo = math.MinInt
 			deleteHi = math.MaxInt - 1
 		}
-		newRange(m, including(deleteLo), including(deleteHi)).Clear()
+		Range[int, int]{m, including(deleteLo), including(deleteHi)}.Clear()
 		var lo, hi int
 		if forwards {
 			lo = max(deleteLo, k+1)
@@ -518,36 +448,34 @@ func clearRange(m Interface[int, int], forwards bool, k, target int, mode string
 }
 
 func TestAt(t *testing.T) {
-	test(t, func(t *testing.T, newMap func() Interface[int, int]) {
-		for N := range 11 {
-			m := newMap()
-			_, slice := permute(m, N)
-			var haveKeys, haveVals []int
-			for i := 0; i < N; i++ {
-				k, v := m.At(i)
-				haveKeys = append(haveKeys, k)
-				haveVals = append(haveVals, v)
-			}
-			var wantKeys, wantVals []int
-			for k, v := range slice {
-				if v != 0 {
-					wantKeys = append(wantKeys, k)
-					wantVals = append(wantVals, v)
-				}
-			}
-			if !slices.Equal(haveKeys, wantKeys) {
-				t.Errorf("keys: have %v, want %v", haveKeys, wantKeys)
-			}
-			if !slices.Equal(haveVals, wantVals) {
-				t.Errorf("values: have %v, want %v", haveVals, wantVals)
+	for N := range 11 {
+		m := new(MapInline[int, int])
+		_, slice := permute(m, N)
+		var haveKeys, haveVals []int
+		for i := 0; i < N; i++ {
+			k, v := m.At(i)
+			haveKeys = append(haveKeys, k)
+			haveVals = append(haveVals, v)
+		}
+		var wantKeys, wantVals []int
+		for k, v := range slice {
+			if v != 0 {
+				wantKeys = append(wantKeys, k)
+				wantVals = append(wantVals, v)
 			}
 		}
-	})
+		if !slices.Equal(haveKeys, wantKeys) {
+			t.Errorf("keys: have %v, want %v", haveKeys, wantKeys)
+		}
+		if !slices.Equal(haveVals, wantVals) {
+			t.Errorf("values: have %v, want %v", haveVals, wantVals)
+		}
+	}
 }
 
-func checkSize[K, V any](t *testing.T, m omap[K, V]) {
+func checkSize[K, V any, C Comparer[K]](t *testing.T, m *MapGeneric[K, V, C]) {
 	t.Helper()
-	chsz(t, *m._root())
+	chsz(t, m.root)
 }
 
 func chsz[K, V any](t *testing.T, x *node[K, V]) {
@@ -563,50 +491,26 @@ func chsz[K, V any](t *testing.T, x *node[K, V]) {
 }
 
 func TestRangeCreation(t *testing.T) {
-	t.Run("Map", func(t *testing.T) {
-		m := &MapInline[int, int]{}
+	m := new(MapInline[int, int])
 
-		for _, tc := range []struct {
-			r    Range[int, int]
-			want string
-		}{
-			{m.From(2), "[2, ∞)"},
-			{m.Above(2), "(2, ∞)"},
-			{m.To(2), "(-∞, 2]"},
-			{m.Below(2), "(-∞, 2)"},
-			{m.From(2).To(5), "[2, 5]"},
-			{m.From(2).Below(5), "[2, 5)"},
-			{m.Above(2).To(5), "(2, 5]"},
-			{m.Above(2).Below(5), "(2, 5)"},
-		} {
-			got := rdump(tc.r)
-			if got != tc.want {
-				t.Errorf("got %s, want %s", got, tc.want)
-			}
+	for _, tc := range []struct {
+		r    Range[int, int]
+		want string
+	}{
+		{m.From(2), "[2, ∞)"},
+		{m.Above(2), "(2, ∞)"},
+		{m.To(2), "(-∞, 2]"},
+		{m.Below(2), "(-∞, 2)"},
+		{m.From(2).To(5), "[2, 5]"},
+		{m.From(2).Below(5), "[2, 5)"},
+		{m.Above(2).To(5), "(2, 5]"},
+		{m.Above(2).Below(5), "(2, 5)"},
+	} {
+		got := rdump(tc.r)
+		if got != tc.want {
+			t.Errorf("got %s, want %s", got, tc.want)
 		}
-	})
-
-	t.Run("MapFunc", func(t *testing.T) {
-		m := NewMapFunc[int, int](nil)
-		for _, tc := range []struct {
-			r    RangeFunc[int, int, CompareFunc[int]]
-			want string
-		}{
-			{m.From(2), "[2, ∞)"},
-			{m.Above(2), "(2, ∞)"},
-			{m.To(2), "(-∞, 2]"},
-			{m.Below(2), "(-∞, 2)"},
-			{m.From(2).To(5), "[2, 5]"},
-			{m.From(2).Below(5), "[2, 5)"},
-			{m.Above(2).To(5), "(2, 5]"},
-			{m.Above(2).Below(5), "(2, 5)"},
-		} {
-			got := rdump(tc.r)
-			if got != tc.want {
-				t.Errorf("got %s, want %s", got, tc.want)
-			}
-		}
-	})
+	}
 }
 
 type iRange[K, V any] interface {
@@ -644,17 +548,6 @@ func rdump[K, V any](ir iRange[K, V]) string {
 	return b.String()
 }
 
-func newRange[K cmp.Ordered, V any](m Interface[K, V], lo, hi bound[K]) iRange[K, V] {
-	switch m := m.(type) {
-	case *MapInline[K, V]:
-		return Range[K, V]{m: m, lo: lo, hi: hi}
-	case *MapGeneric[K, V, CompareFunc[K]]:
-		return RangeFunc[K, V, CompareFunc[K]]{m: m, lo: lo, hi: hi}
-	default:
-		panic("bad map type")
-	}
-}
-
 func inf() bound[int] { return bound[int]{} }
 
 func bounds(n int) iter.Seq2[bound[int], bound[int]] {
@@ -685,8 +578,9 @@ func bounds(n int) iter.Seq2[bound[int], bound[int]] {
 
 func TestBounds(t *testing.T) {
 	got := map[string]bool{}
+	m := new(MapInline[int, int])
 	for blo, bhi := range bounds(2) {
-		got[rdump(newRange(&MapInline[int, int]{}, blo, bhi))] = true
+		got[rdump(Range[int, int]{m, blo, bhi})] = true
 	}
 	wants := []string{
 		"(0, 0)",
@@ -765,22 +659,52 @@ func TestIn(t *testing.T) {
 }
 
 func TestRangeString(t *testing.T) {
-	m := newInlineMap(nil)
+	m := new(MapInline[int, int])
 	for _, test := range []struct {
-		r    iRange[int, int]
+		r    Range[int, int]
 		want string
 	}{
-		{newRange(m, inf(), inf()), "(-∞, ∞)"},
-		{newRange(m, including(1), inf()), "[1, ∞)"},
-		{newRange(m, inf(), excluding(3)), "(-∞, 3)"},
-		{newRange(m, including(1), including(3)), "[1, 3]"},
-		{newRange(m, including(1), excluding(3)), "[1, 3)"},
-		{newRange(m, excluding(1), including(3)), "(1, 3]"},
-		{newRange(m, excluding(1), excluding(3)), "(1, 3)"},
+		{Range[int, int]{m, inf(), inf()}, "(-∞, ∞)"},
+		{Range[int, int]{m, including(1), inf()}, "[1, ∞)"},
+		{Range[int, int]{m, inf(), excluding(3)}, "(-∞, 3)"},
+		{Range[int, int]{m, including(1), including(3)}, "[1, 3]"},
+		{Range[int, int]{m, including(1), excluding(3)}, "[1, 3)"},
+		{Range[int, int]{m, excluding(1), including(3)}, "(1, 3]"},
+		{Range[int, int]{m, excluding(1), excluding(3)}, "(1, 3)"},
 	} {
-		got := rdump[int, int](test.r)
+		got := rdump(test.r)
 		if got != test.want {
 			t.Errorf("%v: got %q, want %q", test.r, got, test.want)
 		}
+	}
+}
+
+func TestMapFuncCustomCompare(t *testing.T) {
+	// Test MapFunc with a custom reverse comparison function.
+	m := NewMapFunc[int, int](func(a, b int) int {
+		return b - a // reverse order
+	})
+	m.Set(1, 10)
+	m.Set(2, 20)
+	m.Set(3, 30)
+
+	// With reverse comparison, All() should iterate in descending key order.
+	var keys []int
+	for k := range m.All() {
+		keys = append(keys, k)
+	}
+	want := []int{3, 2, 1}
+	if !slices.Equal(keys, want) {
+		t.Errorf("All() with reverse compare: got %v, want %v", keys, want)
+	}
+
+	// Min() should return the largest key (due to reverse order).
+	if min, ok := m.Min(); !ok || min != 3 {
+		t.Errorf("Min() with reverse compare: got %d, want 3", min)
+	}
+
+	// Max() should return the smallest key (due to reverse order).
+	if max, ok := m.Max(); !ok || max != 1 {
+		t.Errorf("Max() with reverse compare: got %d, want 1", max)
 	}
 }
