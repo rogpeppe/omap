@@ -67,7 +67,7 @@ func dump(m Interface[int, int]) string {
 
 func test(t *testing.T, f func(*testing.T, func() Interface[int, int])) {
 	t.Run("Map", func(t *testing.T) {
-		f(t, func() Interface[int, int] { return new(Map[int, int]) })
+		f(t, func() Interface[int, int] { return new(MapInline[int, int]) })
 	})
 	t.Run("MapFunc", func(t *testing.T) {
 		f(t, func() Interface[int, int] { return NewMapFunc[int, int](cmp.Compare) })
@@ -371,7 +371,7 @@ func TestClone(t *testing.T) {
 
 	t.Run("Map", func(t *testing.T) {
 		for N := range 11 {
-			m := &Map[int, int]{}
+			m := &MapInline[int, int]{}
 			permute(m, N)
 			if !equal(m, m.Clone()) {
 				t.Errorf("N=%d: not equal", N)
@@ -548,7 +548,7 @@ func chsz[K, V any](t *testing.T, x *node[K, V]) {
 
 func TestRangeCreation(t *testing.T) {
 	t.Run("Map", func(t *testing.T) {
-		m := &Map[int, int]{}
+		m := &MapInline[int, int]{}
 
 		for _, tc := range []struct {
 			r    Range[int, int]
@@ -573,7 +573,7 @@ func TestRangeCreation(t *testing.T) {
 	t.Run("MapFunc", func(t *testing.T) {
 		m := NewMapFunc[int, int](nil)
 		for _, tc := range []struct {
-			r    RangeFunc[int, int]
+			r    RangeFunc[int, int, CompareFunc[int]]
 			want string
 		}{
 			{m.From(2), "[2, ∞)"},
@@ -630,10 +630,10 @@ func rdump[K, V any](ir iRange[K, V]) string {
 
 func newRange[K cmp.Ordered, V any](m Interface[K, V], lo, hi bound[K]) iRange[K, V] {
 	switch m := m.(type) {
-	case *Map[K, V]:
+	case *MapInline[K, V]:
 		return Range[K, V]{m: m, _lo: lo, _hi: hi}
-	case *MapFunc[K, V]:
-		return RangeFunc[K, V]{m: m, _lo: lo, _hi: hi}
+	case *MapGeneric[K, V, CompareFunc[K]]:
+		return RangeFunc[K, V, CompareFunc[K]]{m: m, _lo: lo, _hi: hi}
 	default:
 		panic("bad map type")
 	}
@@ -670,7 +670,7 @@ func bounds(n int) iter.Seq2[bound[int], bound[int]] {
 func TestBounds(t *testing.T) {
 	got := map[string]bool{}
 	for blo, bhi := range bounds(2) {
-		got[rdump(newRange(&Map[int, int]{}, blo, bhi))] = true
+		got[rdump(newRange(&MapInline[int, int]{}, blo, bhi))] = true
 	}
 	wants := []string{
 		"(0, 0)",
