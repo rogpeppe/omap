@@ -16,7 +16,13 @@ import (
 
 const benchmarkTreeSize = 10_000
 
-func BenchmarkInlineInsert(b *testing.B) {
+func BenchmarkInsert(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineInsert)
+	b.Run("Type=Generic", benchmarkGenericInsert)
+	b.Run("Type=Func", benchmarkFuncInsert)
+}
+
+func benchmarkInlineInsert(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	b.StartTimer()
@@ -33,7 +39,7 @@ func BenchmarkInlineInsert(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericInsert(b *testing.B) {
+func benchmarkGenericInsert(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	b.StartTimer()
@@ -50,7 +56,7 @@ func BenchmarkGenericInsert(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncInsert(b *testing.B) {
+func benchmarkFuncInsert(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	b.StartTimer()
@@ -67,8 +73,13 @@ func BenchmarkFuncInsert(b *testing.B) {
 	}
 }
 
-// iterator setup
-func BenchmarkInlineSeek(b *testing.B) {
+func BenchmarkSeek(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineSeek)
+	b.Run("Type=Generic", benchmarkGenericSeek)
+	b.Run("Type=Func", benchmarkFuncSeek)
+}
+
+func benchmarkInlineSeek(b *testing.B) {
 	b.StopTimer()
 	size := 100_000
 	m, _ := randInlineMap(size)
@@ -81,7 +92,7 @@ func BenchmarkInlineSeek(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericSeek(b *testing.B) {
+func benchmarkGenericSeek(b *testing.B) {
 	b.StopTimer()
 	size := 100_000
 	m, _ := randGenericMap(size)
@@ -94,7 +105,7 @@ func BenchmarkGenericSeek(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncSeek(b *testing.B) {
+func benchmarkFuncSeek(b *testing.B) {
 	b.StopTimer()
 	size := 100_000
 	m, _ := randFuncMap(size)
@@ -107,7 +118,13 @@ func BenchmarkFuncSeek(b *testing.B) {
 	}
 }
 
-func BenchmarkInlineDeleteInsert(b *testing.B) {
+func BenchmarkDeleteInsert(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineDeleteInsert)
+	b.Run("Type=Generic", benchmarkGenericDeleteInsert)
+	b.Run("Type=Func", benchmarkFuncDeleteInsert)
+}
+
+func benchmarkInlineDeleteInsert(b *testing.B) {
 	b.StopTimer()
 	m, insertP := randInlineMap(benchmarkTreeSize)
 	b.StartTimer()
@@ -117,7 +134,7 @@ func BenchmarkInlineDeleteInsert(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericDeleteInsert(b *testing.B) {
+func benchmarkGenericDeleteInsert(b *testing.B) {
 	b.StopTimer()
 	m, insertP := randGenericMap(benchmarkTreeSize)
 	b.StartTimer()
@@ -127,7 +144,7 @@ func BenchmarkGenericDeleteInsert(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncDeleteInsert(b *testing.B) {
+func benchmarkFuncDeleteInsert(b *testing.B) {
 	b.StopTimer()
 	m, insertP := randFuncMap(benchmarkTreeSize)
 	b.StartTimer()
@@ -136,7 +153,14 @@ func BenchmarkFuncDeleteInsert(b *testing.B) {
 		m.Set(insertP[i%benchmarkTreeSize], i)
 	}
 }
-func BenchmarkInlineDelete(b *testing.B) {
+
+func BenchmarkDelete(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineDelete)
+	b.Run("Type=Generic", benchmarkGenericDelete)
+	b.Run("Type=Func", benchmarkFuncDelete)
+}
+
+func benchmarkInlineDelete(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -156,7 +180,7 @@ func BenchmarkInlineDelete(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericDelete(b *testing.B) {
+func benchmarkGenericDelete(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -176,7 +200,7 @@ func BenchmarkGenericDelete(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncDelete(b *testing.B) {
+func benchmarkFuncDelete(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -196,7 +220,13 @@ func BenchmarkFuncDelete(b *testing.B) {
 	}
 }
 
-func BenchmarkInlineGet(b *testing.B) {
+func BenchmarkGet(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineGet)
+	b.Run("Type=Generic", benchmarkGenericGet)
+	b.Run("Type=Func", benchmarkFuncGet)
+}
+
+func benchmarkInlineGet(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -216,7 +246,7 @@ func BenchmarkInlineGet(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericGet(b *testing.B) {
+func benchmarkGenericGet(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -236,7 +266,7 @@ func BenchmarkGenericGet(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncGet(b *testing.B) {
+func benchmarkFuncGet(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -256,7 +286,13 @@ func BenchmarkFuncGet(b *testing.B) {
 	}
 }
 
-func BenchmarkInlineAscend(b *testing.B) {
+func BenchmarkAscend(b *testing.B) {
+	b.Run("Type=Inline", benchmarkInlineAscend)
+	b.Run("Type=Generic", benchmarkGenericAscend)
+	b.Run("Type=Func", benchmarkFuncAscend)
+}
+
+func benchmarkInlineAscend(b *testing.B) {
 	arr := rand.Perm(benchmarkTreeSize)
 	m := newInlineMap(arr)
 	sort.Ints(arr)
@@ -272,7 +308,7 @@ func BenchmarkInlineAscend(b *testing.B) {
 	}
 }
 
-func BenchmarkGenericAscend(b *testing.B) {
+func benchmarkGenericAscend(b *testing.B) {
 	arr := rand.Perm(benchmarkTreeSize)
 	m := newGenericMap(arr)
 	sort.Ints(arr)
@@ -288,7 +324,7 @@ func BenchmarkGenericAscend(b *testing.B) {
 	}
 }
 
-func BenchmarkFuncAscend(b *testing.B) {
+func benchmarkFuncAscend(b *testing.B) {
 	arr := rand.Perm(benchmarkTreeSize)
 	m := newFuncMap(arr)
 	sort.Ints(arr)
