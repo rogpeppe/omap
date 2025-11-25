@@ -749,7 +749,7 @@ func TestIn(t *testing.T) {
 }
 
 func TestRangeString(t *testing.T) {
-	m := newMap(nil)
+	m := newInlineMap(nil)
 	for _, test := range []struct {
 		r    iRange[int, int]
 		want string

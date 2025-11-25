@@ -8,6 +8,7 @@
 package omap
 
 import (
+	"cmp"
 	"math/rand/v2"
 	"sort"
 	"testing"
@@ -15,7 +16,7 @@ import (
 
 const benchmarkTreeSize = 10_000
 
-func BenchmarkInsert(b *testing.B) {
+func BenchmarkInlineInsert(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	b.StartTimer()
@@ -32,28 +33,45 @@ func BenchmarkInsert(b *testing.B) {
 	}
 }
 
-func randMap(size int) (*MapInline[int, int], []int) {
-	insertP := rand.Perm(size)
-	var m MapInline[int, int]
-	for _, item := range insertP {
-		m.Set(item, item)
+func BenchmarkGenericInsert(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		var m MapGeneric[int, int, inlineComparer[int]]
+		for _, item := range insertP {
+			m.Set(item, item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
 	}
-	return &m, insertP
 }
 
-func newMap(els []int) *MapInline[int, int] {
-	var m MapInline[int, int]
-	for _, item := range els {
-		m.Set(item, item)
+func BenchmarkFuncInsert(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		m := NewMapFunc[int, int](cmp.Compare)
+		for _, item := range insertP {
+			m.Set(item, item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
 	}
-	return &m
 }
 
 // iterator setup
-func BenchmarkSeek(b *testing.B) {
+func BenchmarkInlineSeek(b *testing.B) {
 	b.StopTimer()
 	size := 100_000
-	m, _ := randMap(size)
+	m, _ := randInlineMap(size)
 	b.StartTimer()
 
 	for i := 0; i < b.N; i++ {
@@ -63,16 +81,62 @@ func BenchmarkSeek(b *testing.B) {
 	}
 }
 
-func BenchmarkDeleteInsert(b *testing.B) {
+func BenchmarkGenericSeek(b *testing.B) {
 	b.StopTimer()
-	m, insertP := randMap(benchmarkTreeSize)
+	size := 100_000
+	m, _ := randGenericMap(size)
+	b.StartTimer()
+
+	for i := 0; i < b.N; i++ {
+		for range m.From(i % size).All() {
+			break
+		}
+	}
+}
+
+func BenchmarkFuncSeek(b *testing.B) {
+	b.StopTimer()
+	size := 100_000
+	m, _ := randFuncMap(size)
+	b.StartTimer()
+
+	for i := 0; i < b.N; i++ {
+		for range m.From(i % size).All() {
+			break
+		}
+	}
+}
+
+func BenchmarkInlineDeleteInsert(b *testing.B) {
+	b.StopTimer()
+	m, insertP := randInlineMap(benchmarkTreeSize)
 	b.StartTimer()
 	for i := 0; i < b.N; i++ {
 		m.Delete(insertP[i%benchmarkTreeSize])
 		m.Set(insertP[i%benchmarkTreeSize], i)
 	}
 }
-func BenchmarkDelete(b *testing.B) {
+
+func BenchmarkGenericDeleteInsert(b *testing.B) {
+	b.StopTimer()
+	m, insertP := randGenericMap(benchmarkTreeSize)
+	b.StartTimer()
+	for i := 0; i < b.N; i++ {
+		m.Delete(insertP[i%benchmarkTreeSize])
+		m.Set(insertP[i%benchmarkTreeSize], i)
+	}
+}
+
+func BenchmarkFuncDeleteInsert(b *testing.B) {
+	b.StopTimer()
+	m, insertP := randFuncMap(benchmarkTreeSize)
+	b.StartTimer()
+	for i := 0; i < b.N; i++ {
+		m.Delete(insertP[i%benchmarkTreeSize])
+		m.Set(insertP[i%benchmarkTreeSize], i)
+	}
+}
+func BenchmarkInlineDelete(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -80,7 +144,7 @@ func BenchmarkDelete(b *testing.B) {
 	i := 0
 	for i < b.N {
 		b.StopTimer()
-		m := newMap(insertP)
+		m := newInlineMap(insertP)
 		b.StartTimer()
 		for _, item := range removeP {
 			m.Delete(item)
@@ -92,7 +156,7 @@ func BenchmarkDelete(b *testing.B) {
 	}
 }
 
-func BenchmarkGet(b *testing.B) {
+func BenchmarkGenericDelete(b *testing.B) {
 	b.StopTimer()
 	insertP := rand.Perm(benchmarkTreeSize)
 	removeP := rand.Perm(benchmarkTreeSize)
@@ -100,7 +164,47 @@ func BenchmarkGet(b *testing.B) {
 	i := 0
 	for i < b.N {
 		b.StopTimer()
-		m := newMap(insertP)
+		m := newGenericMap(insertP)
+		b.StartTimer()
+		for _, item := range removeP {
+			m.Delete(item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
+	}
+}
+
+func BenchmarkFuncDelete(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	removeP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		b.StopTimer()
+		m := newFuncMap(insertP)
+		b.StartTimer()
+		for _, item := range removeP {
+			m.Delete(item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
+	}
+}
+
+func BenchmarkInlineGet(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	removeP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		b.StopTimer()
+		m := newInlineMap(insertP)
 		b.StartTimer()
 		for _, item := range removeP {
 			m.Get(item)
@@ -112,9 +216,49 @@ func BenchmarkGet(b *testing.B) {
 	}
 }
 
-func BenchmarkAscend(b *testing.B) {
+func BenchmarkGenericGet(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	removeP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		b.StopTimer()
+		m := newGenericMap(insertP)
+		b.StartTimer()
+		for _, item := range removeP {
+			m.Get(item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
+	}
+}
+
+func BenchmarkFuncGet(b *testing.B) {
+	b.StopTimer()
+	insertP := rand.Perm(benchmarkTreeSize)
+	removeP := rand.Perm(benchmarkTreeSize)
+	b.StartTimer()
+	i := 0
+	for i < b.N {
+		b.StopTimer()
+		m := newFuncMap(insertP)
+		b.StartTimer()
+		for _, item := range removeP {
+			m.Get(item)
+			i++
+			if i >= b.N {
+				return
+			}
+		}
+	}
+}
+
+func BenchmarkInlineAscend(b *testing.B) {
 	arr := rand.Perm(benchmarkTreeSize)
-	m := newMap(arr)
+	m := newInlineMap(arr)
 	sort.Ints(arr)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -126,4 +270,93 @@ func BenchmarkAscend(b *testing.B) {
 			j++
 		}
 	}
+}
+
+func BenchmarkGenericAscend(b *testing.B) {
+	arr := rand.Perm(benchmarkTreeSize)
+	m := newGenericMap(arr)
+	sort.Ints(arr)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		j := 0
+		for k := range m.All() {
+			if k != arr[j] {
+				b.Fatalf("mismatch: expected: %v, got %v", arr[j], k)
+			}
+			j++
+		}
+	}
+}
+
+func BenchmarkFuncAscend(b *testing.B) {
+	arr := rand.Perm(benchmarkTreeSize)
+	m := newFuncMap(arr)
+	sort.Ints(arr)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		j := 0
+		for k := range m.All() {
+			if k != arr[j] {
+				b.Fatalf("mismatch: expected: %v, got %v", arr[j], k)
+			}
+			j++
+		}
+	}
+}
+
+func randInlineMap(size int) (*MapInline[int, int], []int) {
+	insertP := rand.Perm(size)
+	var m MapInline[int, int]
+	for _, item := range insertP {
+		m.Set(item, item)
+	}
+	return &m, insertP
+}
+
+func newInlineMap(els []int) *MapInline[int, int] {
+	var m MapInline[int, int]
+	for _, item := range els {
+		m.Set(item, item)
+	}
+	return &m
+}
+
+func randGenericMap(size int) (*MapGeneric[int, int, inlineComparer[int]], []int) {
+	insertP := rand.Perm(size)
+	var m MapGeneric[int, int, inlineComparer[int]]
+	for _, item := range insertP {
+		m.Set(item, item)
+	}
+	return &m, insertP
+}
+
+func newGenericMap(els []int) *MapGeneric[int, int, inlineComparer[int]] {
+	var m MapGeneric[int, int, inlineComparer[int]]
+	for _, item := range els {
+		m.Set(item, item)
+	}
+	return &m
+}
+
+func randFuncMap(size int) (*MapFunc[int, int], []int) {
+	insertP := rand.Perm(size)
+	m := NewMapFunc[int, int](cmp.Compare)
+	for _, item := range insertP {
+		m.Set(item, item)
+	}
+	return m, insertP
+}
+
+func newFuncMap(els []int) *MapFunc[int, int] {
+	m := NewMapFunc[int, int](cmp.Compare)
+	for _, item := range els {
+		m.Set(item, item)
+	}
+	return m
+}
+
+type inlineComparer[K cmp.Ordered] struct{}
+
+func (inlineComparer[K]) Compare(k1, k2 K) int {
+	return cmp.Compare(k1, k2)
 }

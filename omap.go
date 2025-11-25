@@ -65,8 +65,10 @@ func (f CompareFunc[K]) Compare(k1, k2 K) int {
 	return f(k1, k2)
 }
 
+type MapFunc[K, V any] = MapGeneric[K, V, CompareFunc[K]]
+
 // NewMapFunc returns a new MapFunc[K, V] ordered according to cmp.
-func NewMapFunc[K, V any](cmp func(K, K) int) *MapGeneric[K, V, CompareFunc[K]] {
+func NewMapFunc[K, V any](cmp func(K, K) int) *MapFunc[K, V] {
 	return NewMapGeneric[K, V](CompareFunc[K](cmp))
 }
 
