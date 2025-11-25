@@ -20,7 +20,7 @@ import (
 	"math/rand/v2"
 )
 
-// OrderedCompare is a Comparer for cmp.Ordered types.
+// OrderedCompare implements [Comparer] for [cmp.Ordered] types.
 type OrderedCompare[K cmp.Ordered] struct{}
 
 func (OrderedCompare[K]) Compare(a, b K) int {
@@ -34,6 +34,7 @@ type MapInline[K cmp.Ordered, V any] = MapGeneric[K, V, OrderedCompare[K]]
 // A Range is a subsequence of keys in a [MapInline].
 type Range[K cmp.Ordered, V any] = RangeFunc[K, V, OrderedCompare[K]]
 
+// Comparer is used to compare two key values.
 type Comparer[K any] interface {
 	Compare(K, K) int
 }
@@ -66,6 +67,8 @@ type node[K any, V any] struct {
 	_size  int // number of keys in this node's subtree
 }
 
+// CompareFunc implements [Comparer] by calling a
+// compare function.
 type CompareFunc[K any] func(K, K) int
 
 func (f CompareFunc[K]) Compare(k1, k2 K) int {
@@ -120,7 +123,13 @@ func (m *MapGeneric[K, V, C]) Set(key K, val V) (old V, added bool) {
 		x.val = val
 		return old, false
 	}
-	x := &node[K, V]{key: key, val: val, pri: rand.Uint64() | 1, parent: parent, _size: 1}
+	x := &node[K, V]{
+		key:    key,
+		val:    val,
+		pri:    rand.Uint64() | 1,
+		parent: parent,
+		_size:  1,
+	}
 	*pos = x
 	// Walk up, adjusting size.
 	for p := x.parent; p != nil; p = p.parent {
@@ -245,20 +254,21 @@ func (m *MapGeneric[K, V, C]) deleteRange(lo, hi bound[K]) {
 func (m *MapGeneric[K, V, C]) deleteBetweenInclusive(lo, hi K) {
 	after := m.splitExclusive(hi)
 	_ = m.splitExclusive(lo)
-	if after != nil {
-		// Add after to m.
-		// Both lo and all of after's keys are greater than any key in m.
-		pos, parent := m.find(lo)
-		assert(*pos == nil)
-		*pos = after
-		after.parent = parent
-		// Adjust sizes.
-		for p := parent; p != nil; p = p.parent {
-			p.redoSize()
-		}
-		// after is now in the right place by key, but perhaps not by priority.
-		m.rotateUp(after)
+	if after == nil {
+		return
 	}
+	// Add after to m.
+	// Both lo and all of after's keys are greater than any key in m.
+	pos, parent := m.find(lo)
+	assert(*pos == nil)
+	*pos = after
+	after.parent = parent
+	// Adjust sizes.
+	for p := parent; p != nil; p = p.parent {
+		p.redoSize()
+	}
+	// after is now in the right place by key, but perhaps not by priority.
+	m.rotateUp(after)
 }
 
 func (m *MapGeneric[K, V, C]) deleteAbove(lo bound[K]) {

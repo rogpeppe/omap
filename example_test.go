@@ -42,7 +42,7 @@ func ExampleMapInline_From() {
 	// 3 three
 }
 
-func ExmampleRange_Below() {
+func ExampleRange_Below() {
 	var m omap.MapInline[int, string]
 	m.Set(1, "one")
 	m.Set(2, "two")

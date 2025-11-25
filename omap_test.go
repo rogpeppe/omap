@@ -18,47 +18,6 @@ import (
 	"testing"
 )
 
-type _range[K, V any] interface {
-	_lo() bound[K]
-	_hi() bound[K]
-}
-
-func (r RangeFunc[K, V, C]) _lo() bound[K] { return r.lo }
-func (r RangeFunc[K, V, C]) _hi() bound[K] { return r.hi }
-
-func permute(m *MapInline[int, int], n int) (perm, slice []int) {
-	perm = rand.Perm(n)
-	slice = make([]int, 2*n+1)
-	for i, x := range perm {
-		m.Set(2*x+1, i+1)
-		slice[2*x+1] = i + 1
-	}
-	// Overwrite-Set half the entries.
-	for i, x := range perm[:len(perm)/2] {
-		m.Set(2*x+1, i+100)
-		slice[2*x+1] = i + 100
-	}
-	return perm, slice
-}
-
-func dump(m *MapInline[int, int]) string {
-	var buf bytes.Buffer
-	var walk func(*node[int, int])
-	walk = func(x *node[int, int]) {
-		if x == nil {
-			fmt.Fprintf(&buf, "nil")
-			return
-		}
-		fmt.Fprintf(&buf, "(%d[%d] ", x.key, x._size)
-		walk(x.left)
-		fmt.Fprintf(&buf, " ")
-		walk(x.right)
-		fmt.Fprintf(&buf, ")")
-	}
-	walk(m.root)
-	return buf.String()
-}
-
 func TestGet(t *testing.T) {
 	for N := range 11 {
 		m := new(MapInline[int, int])
@@ -388,7 +347,7 @@ func TestAllDeleteRange(t *testing.T) {
 				if !slices.Equal(have, want) {
 					t.Errorf("All() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
 				}
-				checkSize(t, m)
+				checkSize(t, m.root)
 			}
 		}
 	}
@@ -411,40 +370,10 @@ func TestBackwardDeleteRange(t *testing.T) {
 				if !slices.Equal(have, want) {
 					t.Errorf("Backward() deleting range [%d, %d] at %d = %v, want %v", deleteLo, deleteHi, target, have, want)
 				}
-				checkSize(t, m)
+				checkSize(t, m.root)
 			}
 		}
 	}
-}
-
-func clearRange(m *MapInline[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
-	var deleteLo, deleteHi int
-	if k == target {
-		switch mode {
-		case "prev":
-			deleteLo, deleteHi = k-5, k-1
-		case "current":
-			deleteLo, deleteHi = k-2, k+2
-		case "next":
-			deleteLo, deleteHi = k+1, k+5
-		case "clear":
-			deleteLo = math.MinInt
-			deleteHi = math.MaxInt - 1
-		}
-		Range[int, int]{m, including(deleteLo), including(deleteHi)}.Clear()
-		var lo, hi int
-		if forwards {
-			lo = max(deleteLo, k+1)
-			hi = min(len(slice), deleteHi+1)
-		} else {
-			lo = max(deleteLo, 0)
-			hi = min(k, deleteHi+1)
-		}
-		for i := lo; i < hi; i++ {
-			slice[i] = 0
-		}
-	}
-	return deleteLo, deleteHi
 }
 
 func TestAt(t *testing.T) {
@@ -473,23 +402,6 @@ func TestAt(t *testing.T) {
 	}
 }
 
-func checkSize[K, V any, C Comparer[K]](t *testing.T, m *MapGeneric[K, V, C]) {
-	t.Helper()
-	chsz(t, m.root)
-}
-
-func chsz[K, V any](t *testing.T, x *node[K, V]) {
-	t.Helper()
-	if x == nil {
-		return
-	}
-	chsz(t, x.left)
-	chsz(t, x.right)
-	if g, w := x._size, 1+x.left.size()+x.right.size(); g != w {
-		t.Fatalf("checkSize key=%v: have %d, want %d", x.key, g, w)
-	}
-}
-
 func TestRangeCreation(t *testing.T) {
 	m := new(MapInline[int, int])
 
@@ -510,69 +422,6 @@ func TestRangeCreation(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("got %s, want %s", got, tc.want)
 		}
-	}
-}
-
-type iRange[K, V any] interface {
-	Clear()
-	All() iter.Seq2[K, V]
-	Backward() iter.Seq2[K, V]
-	Min() (K, bool)
-	Max() (K, bool)
-}
-
-func rdump[K, V any](ir iRange[K, V]) string {
-	r := ir.(_range[K, V])
-	var b strings.Builder
-	if !r._lo().present {
-		b.WriteString("(-∞")
-	} else {
-		if r._lo().inclusive {
-			b.WriteByte('[')
-		} else {
-			b.WriteByte('(')
-		}
-		fmt.Fprintf(&b, "%v", r._lo().key)
-	}
-	b.WriteString(", ")
-	if !r._hi().present {
-		b.WriteString("∞)")
-	} else {
-		fmt.Fprintf(&b, "%v", r._hi().key)
-		if r._hi().inclusive {
-			b.WriteByte(']')
-		} else {
-			b.WriteByte(')')
-		}
-	}
-	return b.String()
-}
-
-func inf() bound[int] { return bound[int]{} }
-
-func bounds(n int) iter.Seq2[bound[int], bound[int]] {
-	return func(yield func(_, _ bound[int]) bool) {
-		for hi := range n {
-			for _, bhi := range []bound[int]{including(hi), excluding(hi), inf()} {
-				for lo := range hi + 1 {
-					for _, blo := range []bound[int]{including(lo), excluding(lo), inf()} {
-						if blo == inf() && bhi == inf() {
-							continue
-						}
-						if !yield(blo, bhi) {
-							return
-						}
-					}
-				}
-			}
-		}
-		// Produce an interval past the end. We already generate one before
-		// the beginning, (-∞, 0).
-		if !yield(excluding(n), inf()) {
-			return
-		}
-		// Yield the infinite interval even if n == 0.
-		yield(inf(), inf())
 	}
 }
 
@@ -617,37 +466,6 @@ func TestBounds(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}
-}
-
-func keep(s []int, f func(int) bool) []int {
-	var r []int
-	for k, v := range s {
-		if v != 0 && f(k) {
-			r = append(r, k)
-		}
-	}
-	return r
-}
-
-func nonzeroIndexes(s []int) []int {
-	var r []int
-	for k, v := range s {
-		if v != 0 {
-			r = append(r, k)
-		}
-	}
-	return r
-}
-
-// in reports whether n is within the interval specified by lo and hi.
-func in(n int, lo, hi bound[int]) bool {
-	if lo.present && ((lo.inclusive && n < lo.key) || (!lo.inclusive && n <= lo.key)) {
-		return false
-	}
-	if hi.present && ((hi.inclusive && n > hi.key) || (!hi.inclusive && n >= hi.key)) {
-		return false
-	}
-	return true
 }
 
 func TestIn(t *testing.T) {
@@ -707,4 +525,165 @@ func TestMapFuncCustomCompare(t *testing.T) {
 	if max, ok := m.Max(); !ok || max != 1 {
 		t.Errorf("Max() with reverse compare: got %d, want 1", max)
 	}
+}
+
+func clearRange(m *MapInline[int, int], forwards bool, k, target int, mode string, slice []int) (int, int) {
+	if k != target {
+		return 0, 0
+	}
+	var deleteLo, deleteHi int
+	switch mode {
+	case "prev":
+		deleteLo, deleteHi = k-5, k-1
+	case "current":
+		deleteLo, deleteHi = k-2, k+2
+	case "next":
+		deleteLo, deleteHi = k+1, k+5
+	case "clear":
+		deleteLo = math.MinInt
+		deleteHi = math.MaxInt - 1
+	}
+	Range[int, int]{m, including(deleteLo), including(deleteHi)}.Clear()
+	var lo, hi int
+	if forwards {
+		lo = max(deleteLo, k+1)
+		hi = min(len(slice), deleteHi+1)
+	} else {
+		lo = max(deleteLo, 0)
+		hi = min(k, deleteHi+1)
+	}
+	for i := lo; i < hi; i++ {
+		slice[i] = 0
+	}
+	return deleteLo, deleteHi
+}
+
+func checkSize[K, V any](t *testing.T, x *node[K, V]) {
+	t.Helper()
+	if x == nil {
+		return
+	}
+	checkSize(t, x.left)
+	checkSize(t, x.right)
+	if g, w := x._size, 1+x.left.size()+x.right.size(); g != w {
+		t.Fatalf("checkSize key=%v: have %d, want %d", x.key, g, w)
+	}
+}
+
+func rdump[K, V any, C Comparer[K]](r RangeFunc[K, V, C]) string {
+	var b strings.Builder
+	if !r.lo.present {
+		b.WriteString("(-∞")
+	} else {
+		if r.lo.inclusive {
+			b.WriteByte('[')
+		} else {
+			b.WriteByte('(')
+		}
+		fmt.Fprintf(&b, "%v", r.lo.key)
+	}
+	b.WriteString(", ")
+	if !r.hi.present {
+		b.WriteString("∞)")
+	} else {
+		fmt.Fprintf(&b, "%v", r.hi.key)
+		if r.hi.inclusive {
+			b.WriteByte(']')
+		} else {
+			b.WriteByte(')')
+		}
+	}
+	return b.String()
+}
+
+func permute(m *MapInline[int, int], n int) (perm, slice []int) {
+	perm = rand.Perm(n)
+	slice = make([]int, 2*n+1)
+	for i, x := range perm {
+		m.Set(2*x+1, i+1)
+		slice[2*x+1] = i + 1
+	}
+	// Overwrite-Set half the entries.
+	for i, x := range perm[:len(perm)/2] {
+		m.Set(2*x+1, i+100)
+		slice[2*x+1] = i + 100
+	}
+	return perm, slice
+}
+
+func dump(m *MapInline[int, int]) string {
+	var buf bytes.Buffer
+	var walk func(*node[int, int])
+	walk = func(x *node[int, int]) {
+		if x == nil {
+			fmt.Fprintf(&buf, "nil")
+			return
+		}
+		fmt.Fprintf(&buf, "(%d[%d] ", x.key, x._size)
+		walk(x.left)
+		fmt.Fprintf(&buf, " ")
+		walk(x.right)
+		fmt.Fprintf(&buf, ")")
+	}
+	walk(m.root)
+	return buf.String()
+}
+
+func inf() bound[int] { return bound[int]{} }
+
+func bounds(n int) iter.Seq2[bound[int], bound[int]] {
+	return func(yield func(_, _ bound[int]) bool) {
+		for hi := range n {
+			for _, bhi := range []bound[int]{including(hi), excluding(hi), inf()} {
+				for lo := range hi + 1 {
+					for _, blo := range []bound[int]{including(lo), excluding(lo), inf()} {
+						if blo == inf() && bhi == inf() {
+							continue
+						}
+						if !yield(blo, bhi) {
+							return
+						}
+					}
+				}
+			}
+		}
+		// Produce an interval past the end. We already generate one before
+		// the beginning, (-∞, 0).
+		if !yield(excluding(n), inf()) {
+			return
+		}
+		// Yield the infinite interval even if n == 0.
+		yield(inf(), inf())
+	}
+}
+
+func keep(s []int, f func(int) bool) []int {
+	var r []int
+	for k, v := range s {
+		if v != 0 && f(k) {
+			r = append(r, k)
+		}
+	}
+	return r
+}
+
+func nonzeroIndexes(s []int) []int {
+	var r []int
+	for k, v := range s {
+		if v != 0 {
+			r = append(r, k)
+		}
+	}
+	return r
+}
+
+// in reports whether n is within the interval specified by lo and hi.
+func in(n int, lo, hi bound[int]) bool {
+	if lo.present && ((lo.inclusive && n < lo.key) || (!lo.inclusive && n <= lo.key)) {
+		return false
+	}
+	if hi.present && ((hi.inclusive && n > hi.key) || (!hi.inclusive && n >= hi.key)) {
+		return false
+	}
+	return true
 }
