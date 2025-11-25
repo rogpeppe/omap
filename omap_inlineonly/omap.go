@@ -561,9 +561,9 @@ func (r Range[K, V]) inHi(k K) bool {
 		return true
 	}
 	if r.hi.inclusive {
-		return cmp.Compare(k, r.hi.key) <= 0
+		return k <= r.hi.key
 	}
-	return cmp.Compare(k, r.hi.key) < 0
+	return k < r.hi.key
 }
 
 func (r Range[K, V]) inLo(k K) bool {
@@ -571,9 +571,9 @@ func (r Range[K, V]) inLo(k K) bool {
 		return true
 	}
 	if r.lo.inclusive {
-		return cmp.Compare(k, r.lo.key) >= 0
+		return k >= r.lo.key
 	}
-	return cmp.Compare(k, r.lo.key) > 0
+	return k > r.lo.key
 }
 
 // To returns a Range with upper bound hi, inclusive and the same lower bound
