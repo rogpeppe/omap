@@ -29,8 +29,24 @@ type Interface[K, V any] interface {
 	Max() (K, bool)
 	Len() int
 	At(int) (K, V)
-	root() **node[K, V]
+	_root() **node[K, V]
 }
+
+// Test-only interfaces and methods.
+
+type omap[K, V any] interface {
+	_root() **node[K, V]
+}
+
+func (m *MapGeneric[K, V, C]) _root() **node[K, V] { return &m.root }
+
+type _range[K, V any] interface {
+	_lo() bound[K]
+	_hi() bound[K]
+}
+
+func (r RangeFunc[K, V, C]) _lo() bound[K] { return r.lo }
+func (r RangeFunc[K, V, C]) _hi() bound[K] { return r.hi }
 
 func permute(m Interface[int, int], n int) (perm, slice []int) {
 	perm = rand.Perm(n)
@@ -61,7 +77,7 @@ func dump(m Interface[int, int]) string {
 		walk(x.right)
 		fmt.Fprintf(&buf, ")")
 	}
-	walk(*m.root())
+	walk(*m._root())
 	return buf.String()
 }
 
@@ -531,7 +547,7 @@ func TestAt(t *testing.T) {
 
 func checkSize[K, V any](t *testing.T, m omap[K, V]) {
 	t.Helper()
-	chsz(t, *m.root())
+	chsz(t, *m._root())
 }
 
 func chsz[K, V any](t *testing.T, x *node[K, V]) {
@@ -604,22 +620,22 @@ type iRange[K, V any] interface {
 func rdump[K, V any](ir iRange[K, V]) string {
 	r := ir.(_range[K, V])
 	var b strings.Builder
-	if !r.lo().present {
+	if !r._lo().present {
 		b.WriteString("(-∞")
 	} else {
-		if r.lo().inclusive {
+		if r._lo().inclusive {
 			b.WriteByte('[')
 		} else {
 			b.WriteByte('(')
 		}
-		fmt.Fprintf(&b, "%v", r.lo().key)
+		fmt.Fprintf(&b, "%v", r._lo().key)
 	}
 	b.WriteString(", ")
-	if !r.hi().present {
+	if !r._hi().present {
 		b.WriteString("∞)")
 	} else {
-		fmt.Fprintf(&b, "%v", r.hi().key)
-		if r.hi().inclusive {
+		fmt.Fprintf(&b, "%v", r._hi().key)
+		if r._hi().inclusive {
 			b.WriteByte(']')
 		} else {
 			b.WriteByte(')')
@@ -631,9 +647,9 @@ func rdump[K, V any](ir iRange[K, V]) string {
 func newRange[K cmp.Ordered, V any](m Interface[K, V], lo, hi bound[K]) iRange[K, V] {
 	switch m := m.(type) {
 	case *MapInline[K, V]:
-		return Range[K, V]{m: m, _lo: lo, _hi: hi}
+		return Range[K, V]{m: m, lo: lo, hi: hi}
 	case *MapGeneric[K, V, CompareFunc[K]]:
-		return RangeFunc[K, V, CompareFunc[K]]{m: m, _lo: lo, _hi: hi}
+		return RangeFunc[K, V, CompareFunc[K]]{m: m, lo: lo, hi: hi}
 	default:
 		panic("bad map type")
 	}

@@ -20,12 +20,19 @@ import (
 	"math/rand/v2"
 )
 
-// A Map is a map[K]V ordered according to K's standard Go ordering.
-// The zero value of a Map is an empty Map ready to use.
-type MapInline[K cmp.Ordered, V any] struct {
-	_root *node[K, V]
-	_gen  uint64
+// OrderedCompare is a Comparer for cmp.Ordered types.
+type OrderedCompare[K cmp.Ordered] struct{}
+
+func (OrderedCompare[K]) Compare(a, b K) int {
+	return cmp.Compare(a, b)
 }
+
+// A MapInline is a map[K]V ordered according to K's standard Go ordering.
+// The zero value of a MapInline is an empty MapInline ready to use.
+type MapInline[K cmp.Ordered, V any] = MapGeneric[K, V, OrderedCompare[K]]
+
+// A Range is a subsequence of keys in a [MapInline].
+type Range[K cmp.Ordered, V any] = RangeFunc[K, V, OrderedCompare[K]]
 
 type Comparer[K any] interface {
 	Compare(K, K) int
@@ -43,9 +50,9 @@ func NewMapGeneric[K, V any, C Comparer[K]](cmp C) *MapGeneric[K, V, C] {
 // Use [NewMapFunc] to create a [MapFunc].
 // A nil *MapFunc, like a nil Go map, can be read but not written and contains no entries.
 type MapGeneric[K, V any, C Comparer[K]] struct {
-	_root *node[K, V]
-	cmp   C
-	_gen  uint64
+	root *node[K, V]
+	cmp  C
+	gen  uint64
 }
 
 // A node is a node in the treap.
@@ -72,69 +79,13 @@ func NewMapFunc[K, V any](cmp func(K, K) int) *MapFunc[K, V] {
 	return NewMapGeneric[K, V](CompareFunc[K](cmp))
 }
 
-// omap is the interface implemented by both Map[K, V] and MapFunc[K, V]
-// that enables a common implementation of the map operations.
-type omap[K, V any] interface {
-	// root returns &m._root; the caller can read or write *m.root().
-	root() **node[K, V]
-
-	gen() uint64
-
-	// find reports where a node with the key would be: at *pos.
-	// If *pos != nil, then key is present in the tree;
-	// otherwise *pos is where a new node with the key should be attached.
-	//
-	// If parent != nil, then pos is either &parent.left or &parent.right
-	// depending on how parent.key compares with key.
-	// If parent == nil, then pos is m.root().
-	find(key K) (pos **node[K, V], parent *node[K, V])
-
-	// TODO: remove by rewriting deleteRange.
-	get(K) (V, bool)
-	set(key K, val V)
-
-	clear()
-}
-
-func (m *MapInline[K, V]) root() **node[K, V]     { return &m._root }
-func (m *MapGeneric[K, V, C]) root() **node[K, V] { return &m._root }
-
-func (m *MapInline[K, V]) gen() uint64     { return m._gen }
-func (m *MapGeneric[K, V, C]) gen() uint64 { return m._gen }
-
-func (m *MapInline[K, V]) clear()     { m.Clear() }
-func (m *MapGeneric[K, V, C]) clear() { m.Clear() }
-
-func (m *MapInline[K, V]) get(k K) (V, bool)     { return m.Get(k) }
-func (m *MapGeneric[K, V, C]) get(k K) (V, bool) { return m.Get(k) }
-
-func (m *MapInline[K, V]) set(k K, v V)     { m.Set(k, v) }
-func (m *MapGeneric[K, V, C]) set(k K, v V) { m.Set(k, v) }
-
 // find looks up the key k in the map.
 // It returns the parent of k as well as the position where k would be attached.
 // *pos is non-nil if k is present, nil if k is missing.
 // parent is nil if there are no nodes in the map, or if there is only one node and
 // it's k.
-func (m *MapInline[K, V]) find(k K) (pos **node[K, V], parent *node[K, V]) {
-	pos = &m._root
-	for x := *pos; x != nil; x = *pos {
-		if x.key == k {
-			break
-		}
-		parent = x
-		if x.key > k {
-			pos = &x.left
-		} else {
-			pos = &x.right
-		}
-	}
-	return pos, parent
-}
-
-// find is the same as for Map[K, V] but using m.cmp.
 func (m *MapGeneric[K, V, C]) find(k K) (pos **node[K, V], parent *node[K, V]) {
-	pos = &m._root
+	pos = &m.root
 	for x := *pos; x != nil; x = *pos {
 		cmp := m.cmp.Compare(x.key, k)
 		if cmp == 0 {
@@ -151,39 +102,18 @@ func (m *MapGeneric[K, V, C]) find(k K) (pos **node[K, V], parent *node[K, V]) {
 }
 
 // Get returns the value of m[key] and reports whether it exists.
-func (m *MapInline[K, V]) Get(key K) (V, bool) {
-	return get(m, key)
-}
-
-// Get returns the value of m[key] and reports whether it exists.
 func (m *MapGeneric[K, V, C]) Get(key K) (V, bool) {
-	return get(m, key)
-}
-
-func get[K, V any](m omap[K, V], key K) (V, bool) {
 	pos, _ := m.find(key)
 	if x := *pos; x != nil {
 		return x.val, true
 	}
-	var zero V
-	return zero, false
-}
-
-// Set sets m[key] = val.
-// If the entry was present, Set returns the former value and false.
-// Otherwise it returns the zero value and true.
-func (m *MapInline[K, V]) Set(key K, val V) (old V, added bool) {
-	return set(m, key, val)
+	return *new(V), false
 }
 
 // Set sets m[key] = val.
 // If the entry was present, Set returns the former value and false.
 // Otherwise it returns the zero value and true.
 func (m *MapGeneric[K, V, C]) Set(key K, val V) (old V, added bool) {
-	return set(m, key, val)
-}
-
-func set[K, V any](m omap[K, V], key K, val V) (V, bool) {
 	pos, parent := m.find(key)
 	if x := *pos; x != nil {
 		old := x.val
@@ -197,34 +127,24 @@ func set[K, V any](m omap[K, V], key K, val V) (V, bool) {
 		p._size++
 	}
 
-	rotateUp(m, x)
-	var z V
-	return z, true
+	m.rotateUp(x)
+	return *new(V), true
 }
 
 // rotateUp rotates x upward in the tree to correct any priority inversions.
-func rotateUp[K, V any](m omap[K, V], x *node[K, V]) {
+func (m *MapGeneric[K, V, C]) rotateUp(x *node[K, V]) {
 	// Rotate up into tree according to priority.
 	for x.parent != nil && x.parent.pri > x.pri {
 		if x.parent.left == x {
-			rotateRight(m, x.parent)
+			m.rotateRight(x.parent)
 		} else {
-			rotateLeft(m, x.parent)
+			m.rotateLeft(x.parent)
 		}
 	}
 }
 
 // Delete deletes m[key] if it exists.
-func (m *MapInline[K, V]) Delete(key K) bool {
-	return _delete(m, key)
-}
-
-// Delete deletes m[key] if it exists.
 func (m *MapGeneric[K, V, C]) Delete(key K) bool {
-	return _delete(m, key)
-}
-
-func _delete[K, V any](m omap[K, V], key K) bool {
 	pos, _ := m.find(key)
 	x := *pos
 	if x == nil {
@@ -234,16 +154,16 @@ func _delete[K, V any](m omap[K, V], key K) bool {
 	// Rotate x down to be leaf of tree for removal, respecting priorities.
 	for x.right != nil || x.left != nil {
 		if x.right == nil || x.left != nil && x.left.pri < x.right.pri {
-			rotateRight(m, x)
+			m.rotateRight(x)
 		} else {
-			rotateLeft(m, x)
+			m.rotateLeft(x)
 		}
 	}
 
 	// Remove x, now a leaf.
 	switch p := x.parent; {
 	case p == nil:
-		*m.root() = nil
+		m.root = nil
 	case p.left == x:
 		p.left = nil
 	default:
@@ -261,21 +181,10 @@ func _delete[K, V any](m omap[K, V], key K) bool {
 
 // Min returns the minimum key in m and true.
 // If m is empty, the second return value is false.
-func (m *MapInline[K, V]) Min() (K, bool) {
-	return _min(m)
-}
-
-// Min returns the minimum key in m and true.
-// If m is empty, the second return value is false.
 func (m *MapGeneric[K, V, C]) Min() (K, bool) {
-	return _min(m)
-}
-
-func _min[K, V any](m omap[K, V]) (K, bool) {
-	x := *m.root()
+	x := m.root
 	if x == nil {
-		var z K
-		return z, false
+		return *new(K), false
 	}
 	return x.minNode().key, true
 }
@@ -291,21 +200,10 @@ func (x *node[K, V]) minNode() *node[K, V] {
 
 // Max returns the maximum key in m and true.
 // If m is empty, the second return value is false.
-func (m *MapInline[K, V]) Max() (K, bool) {
-	return _max(m)
-}
-
-// Max returns the maximum key in m and true.
-// If m is empty, the second return value is false.
 func (m *MapGeneric[K, V, C]) Max() (K, bool) {
-	return _max(m)
-}
-
-func _max[K, V any](m omap[K, V]) (K, bool) {
-	x := *m.root()
+	x := m.root
 	if x == nil {
-		var z K
-		return z, false
+		return *new(K), false
 	}
 	return x.maxNode().key, true
 }
@@ -319,34 +217,34 @@ func (x *node[K, V]) maxNode() *node[K, V] {
 	return x
 }
 
-func deleteRange[K, V any](m omap[K, V], lo, hi bound[K]) {
+func (m *MapGeneric[K, V, C]) deleteRange(lo, hi bound[K]) {
 	// TODO: rewrite to avoid reinsertions.
 	switch {
 	case !lo.present && !hi.present:
-		m.clear() // TODO: avoid incrementing _gen twice
+		m.Clear() // TODO: avoid incrementing _gen twice
 	case lo.present && hi.present:
-		loVal, loPresent := m.get(lo.key)
-		hiVal, hiPresent := m.get(hi.key)
-		deleteBetweenInclusive(m, lo.key, hi.key)
+		loVal, loPresent := m.Get(lo.key)
+		hiVal, hiPresent := m.Get(hi.key)
+		m.deleteBetweenInclusive(lo.key, hi.key)
 		if !lo.inclusive && loPresent {
-			m.set(lo.key, loVal)
+			m.Set(lo.key, loVal)
 		}
 		if !hi.inclusive && hiPresent {
-			m.set(hi.key, hiVal)
+			m.Set(hi.key, hiVal)
 		}
 	case lo.present:
-		deleteAbove(m, lo)
+		m.deleteAbove(lo)
 	case hi.present:
-		deleteBelow(m, hi)
+		m.deleteBelow(hi)
 	default:
 		panic("unreachable")
 	}
 }
 
 // Called deleteRange in rsc.io/omap.
-func deleteBetweenInclusive[K, V any](m omap[K, V], lo, hi K) {
-	after := splitExclusive(m, hi)
-	_ = splitExclusive(m, lo)
+func (m *MapGeneric[K, V, C]) deleteBetweenInclusive(lo, hi K) {
+	after := m.splitExclusive(hi)
+	_ = m.splitExclusive(lo)
 	if after != nil {
 		// Add after to m.
 		// Both lo and all of after's keys are greater than any key in m.
@@ -359,30 +257,30 @@ func deleteBetweenInclusive[K, V any](m omap[K, V], lo, hi K) {
 			p.redoSize()
 		}
 		// after is now in the right place by key, but perhaps not by priority.
-		rotateUp(m, after)
+		m.rotateUp(after)
 	}
 }
 
-func deleteAbove[K, V any](m omap[K, V], lo bound[K]) {
+func (m *MapGeneric[K, V, C]) deleteAbove(lo bound[K]) {
 	assert(lo.present)
-	val, ok := m.get(lo.key)
-	_ = splitExclusive(m, lo.key)
+	val, ok := m.Get(lo.key)
+	_ = m.splitExclusive(lo.key)
 	if !lo.inclusive && ok {
-		m.set(lo.key, val)
+		m.Set(lo.key, val)
 	}
 }
 
-func deleteBelow[K, V any](m omap[K, V], hi bound[K]) {
+func (m *MapGeneric[K, V, C]) deleteBelow(hi bound[K]) {
 	assert(hi.present)
-	val, ok := m.get(hi.key)
-	after := splitExclusive(m, hi.key)
+	val, ok := m.Get(hi.key)
+	after := m.splitExclusive(hi.key)
 	// Keep after, discard m.
-	*m.root() = after
+	m.root = after
 	if after != nil {
 		after.parent = nil
 	}
 	if !hi.inclusive && ok {
-		m.set(hi.key, val)
+		m.Set(hi.key, val)
 	}
 }
 
@@ -391,7 +289,7 @@ func deleteBelow[K, V any](m omap[K, V], hi bound[K]) {
 // m itself contains all keys < key.
 // key itself is not part of either tree.
 // Note that after's parent is not changed; it must be set by the caller.
-func splitExclusive[K, V any](m omap[K, V], key K) (after *node[K, V]) {
+func (m *MapGeneric[K, V, C]) splitExclusive(key K) (after *node[K, V]) {
 	pos, parent := m.find(key)
 	if *pos == nil {
 		*pos = &node[K, V]{parent: parent}
@@ -399,9 +297,9 @@ func splitExclusive[K, V any](m omap[K, V], key K) (after *node[K, V]) {
 	x := *pos
 	x.pri = 0
 	x._size = 0
-	rotateUp(m, x)
+	m.rotateUp(x)
 
-	*m.root() = x.left
+	m.root = x.left
 	if x.left != nil {
 		x.left.parent = nil
 	}
@@ -419,67 +317,45 @@ func splitExclusive[K, V any](m omap[K, V], key K) (after *node[K, V]) {
 //
 // Another example: if the map contains keys 10, 20 and 30, the iterator has yielded
 // 10, and then 20 is deleted, then the next yielded key will be 30.
-func (m *MapInline[K, V]) All() iter.Seq2[K, V] {
-	return all(m)
-}
-
-// All returns an iterator over the map m from smallest to largest key.
-// See [Map.All] for the guarantee provided if m is modified during the iteration.
 func (m *MapGeneric[K, V, C]) All() iter.Seq2[K, V] {
-	return all(m)
-}
-
-// all returns an iterator over the map m from smallest to largest key, where *root is the root.
-func all[K, V any](m omap[K, V]) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		x := *m.root()
+		x := m.root
 		if x != nil {
 			x = x.minNode()
 		}
-		gen := m.gen()
+		gen := m.gen
 		for x != nil && yield(x.key, x.val) {
-			x = x.next(m, gen != m.gen())
-			gen = m.gen()
+			x = m.nextNode(x, gen != m.gen)
+			gen = m.gen
 		}
 	}
-}
-
-// Backward returns an iterator over the map m from largest to smallest key.
-// See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (m *MapInline[K, V]) Backward() iter.Seq2[K, V] {
-	return backward(m)
 }
 
 // Backward returns an iterator over the map m from largest to smallest key.
 // See [Map.All] for the guarantee provided if m is modified during the iteration.
 func (m *MapGeneric[K, V, C]) Backward() iter.Seq2[K, V] {
-	return backward(m)
-}
-
-// backward returns an iterator over the map m from largest to smallest key, where *root is the root.
-func backward[K, V any](m omap[K, V]) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		x := *m.root()
+		x := m.root
 		if x != nil {
 			x = x.maxNode()
 		}
-		gen := m.gen()
+		gen := m.gen
 		for x != nil && yield(x.key, x.val) {
-			x = x.prev(m, gen != m.gen())
-			gen = m.gen()
+			x = m.prevNode(x, gen != m.gen)
+			gen = m.gen
 		}
 	}
 }
 
-// next returns the successor node of x in the treap,
+// nextNode returns the successor node of x in the treap,
 // even if x has been removed from the treap.
 // x must not be nil.
-func (x *node[K, V]) next(m omap[K, V], reset bool) *node[K, V] {
+func (m *MapGeneric[K, V, C]) nextNode(x *node[K, V], reset bool) *node[K, V] {
 	if x.pri == 0 || reset {
-		// x has been deleted, or the iterator calling next has been invalidated.
+		// x has been deleted, or the iterator calling nextNode has been invalidated.
 		// Find where x.key would be in the current tree.
 		var eq bool
-		x, eq = findGE(m, x.key)
+		x, eq = m.findGE(x.key)
 		if !eq {
 			// The new x is already greater than the old x.key.
 			return x
@@ -495,15 +371,15 @@ func (x *node[K, V]) next(m omap[K, V], reset bool) *node[K, V] {
 	return x.right.minNode()
 }
 
-// prev returns the predecessor node of x in the treap,
+// prevNode returns the predecessor node of x in the treap,
 // even if x has been removed from the treap.
 // x must not be nil.
-func (x *node[K, V]) prev(m omap[K, V], reset bool) *node[K, V] {
+func (m *MapGeneric[K, V, C]) prevNode(x *node[K, V], reset bool) *node[K, V] {
 	if x.pri == 0 || reset {
-		// x has been deleted, or the iterator calling prev has been invalidated.
+		// x has been deleted, or the iterator calling prevNode has been invalidated.
 		// Find where x.key would be in the current tree.
 		var eq bool
-		x, eq = findLE(m, x.key)
+		x, eq = m.findLE(x.key)
 		if !eq {
 			// The new x is already less than the old x.key.
 			return x
@@ -520,7 +396,7 @@ func (x *node[K, V]) prev(m omap[K, V], reset bool) *node[K, V] {
 }
 
 // findGE finds the node x in m with the least key k such that k ≥ key.
-func findGE[K, V any](m omap[K, V], key K) (x *node[K, V], eq bool) {
+func (m *MapGeneric[K, V, C]) findGE(key K) (x *node[K, V], eq bool) {
 	pos, parent := m.find(key)
 	if *pos != nil {
 		return *pos, true
@@ -531,11 +407,11 @@ func findGE[K, V any](m omap[K, V], key K) (x *node[K, V], eq bool) {
 	if pos == &parent.left {
 		return parent, false
 	}
-	return parent.next(m, false), false
+	return m.nextNode(parent, false), false
 }
 
 // findLE finds the node x in m with the greatest key k such that k ≤ key.
-func findLE[K, V any](m omap[K, V], key K) (x *node[K, V], eq bool) {
+func (m *MapGeneric[K, V, C]) findLE(key K) (x *node[K, V], eq bool) {
 	pos, parent := m.find(key)
 	if *pos != nil {
 		return *pos, true
@@ -549,7 +425,7 @@ func findLE[K, V any](m omap[K, V], key K) (x *node[K, V], eq bool) {
 	// Deleted nodes are detached from the tree, so the parent cannot be deleted
 	// there will be no infinite recursion.
 	assert(parent.pri != 0)
-	return parent.prev(m, false), false
+	return m.prevNode(parent, false), false
 }
 
 func (x *node[K, V]) size() int {
@@ -565,7 +441,7 @@ func (x *node[K, V]) redoSize() {
 
 // rotateLeft rotates the subtree rooted at node x.
 // turning (x a (y b c)) into (y (x a b) c).
-func rotateLeft[K, V any](m omap[K, V], x *node[K, V]) {
+func (m *MapGeneric[K, V, C]) rotateLeft(x *node[K, V]) {
 	// p -> (x a (y b c))
 	p := x.parent
 	y := x.right
@@ -580,7 +456,7 @@ func rotateLeft[K, V any](m omap[K, V], x *node[K, V]) {
 
 	y.parent = p
 	if p == nil {
-		*m.root() = y
+		m.root = y
 	} else if p.left == x {
 		p.left = y
 	} else if p.right == x {
@@ -598,7 +474,7 @@ func rotateLeft[K, V any](m omap[K, V], x *node[K, V]) {
 
 // rotateRight rotates the subtree rooted at node y.
 // turning (y (x a b) c) into (x a (y b c)).
-func rotateRight[K, V any](m omap[K, V], y *node[K, V]) {
+func (m *MapGeneric[K, V, C]) rotateRight(y *node[K, V]) {
 	// p -> (y (x a b) c)
 	p := y.parent
 	x := y.left
@@ -613,7 +489,7 @@ func rotateRight[K, V any](m omap[K, V], y *node[K, V]) {
 
 	x.parent = p
 	if p == nil {
-		*m.root() = x
+		m.root = x
 	} else if p.left == y {
 		p.left = x
 	} else if p.right == y {
@@ -630,26 +506,15 @@ func rotateRight[K, V any](m omap[K, V], y *node[K, V]) {
 }
 
 // Clear deletes m[k] for all keys in m.
-func (m *MapInline[K, V]) Clear() {
-	m._root = nil
-	m._gen++
-}
-
-// Clear deletes m[k] for all keys in m.
 func (m *MapGeneric[K, V, C]) Clear() {
-	m._root = nil
-	m._gen++
-}
-
-// Clone returns a shallow copy of m.
-func (m *MapInline[K, V]) Clone() *MapInline[K, V] {
-	return &MapInline[K, V]{_root: m._root.clone(nil)}
+	m.root = nil
+	m.gen++
 }
 
 // Clone returns a shallow copy of m.
 func (m *MapGeneric[K, V, C]) Clone() *MapGeneric[K, V, C] {
-	m2 := NewMapGeneric[K, V, C](m.cmp)
-	m2._root = m._root.clone(nil)
+	m2 := &MapGeneric[K, V, C]{cmp: m.cmp}
+	m2.root = m.root.clone(nil)
 	return m2
 }
 
@@ -666,18 +531,11 @@ func (x *node[K, V]) clone(parent *node[K, V]) *node[K, V] {
 }
 
 // Len returns the number of keys in m.
-func (m *MapInline[K, V]) Len() int { return m._root.size() }
-
-// Len returns the number of keys in m.
-func (m *MapGeneric[K, V, C]) Len() int { return m._root.size() }
+func (m *MapGeneric[K, V, C]) Len() int { return m.root.size() }
 
 // At returns the key and value at index i.
 // It panics if i < 0 or i >= m.Len().
-func (m *MapInline[K, V]) At(i int) (K, V) { return m._root.at(i) }
-
-// At returns the key and value at index i.
-// It panics if i < 0 or i >= m.Len().
-func (m *MapGeneric[K, V, C]) At(i int) (K, V) { return m._root.at(i) }
+func (m *MapGeneric[K, V, C]) At(i int) (K, V) { return m.root.at(i) }
 
 func (x *node[K, V]) at(i int) (K, V) {
 	if x == nil {
@@ -693,56 +551,30 @@ func (x *node[K, V]) at(i int) (K, V) {
 	return x.right.at(i - lsz - 1)
 }
 
-// From returns a Range with lower bound lo, inclusive, and no upper bound.
-func (m *MapInline[K, V]) From(lo K) Range[K, V] { return Range[K, V]{m: m, _lo: including(lo)} }
-
-// Above returns a Range with lower bound lo, exclusive, and no upper bound.
-func (m *MapInline[K, V]) Above(lo K) Range[K, V] { return Range[K, V]{m: m, _lo: excluding(lo)} }
-
-// To returns a Range with upper bound hi, inclusive, and no lower bound.
-func (m *MapInline[K, V]) To(hi K) Range[K, V] { return Range[K, V]{m: m, _hi: including(hi)} }
-
-// Below returns a Range with upper bound hi, exclusive, and no lower bound.
-func (m *MapInline[K, V]) Below(hi K) Range[K, V] { return Range[K, V]{m: m, _hi: excluding(hi)} }
-
-// From returns a Range with lower bound lo, inclusive, and no upper bound.
+// From returns a RangeFunc with lower bound lo, inclusive, and no upper bound.
 func (m *MapGeneric[K, V, C]) From(lo K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, _lo: including(lo)}
+	return RangeFunc[K, V, C]{m: m, lo: including(lo)}
 }
 
-// Above returns a Range with lower bound lo, exclusive, and no upper bound.
+// Above returns a RangeFunc with lower bound lo, exclusive, and no upper bound.
 func (m *MapGeneric[K, V, C]) Above(lo K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, _lo: excluding(lo)}
+	return RangeFunc[K, V, C]{m: m, lo: excluding(lo)}
 }
 
-// To returns a Range with upper bound hi, inclusive, and no lower bound.
+// To returns a RangeFunc with upper bound hi, inclusive, and no lower bound.
 func (m *MapGeneric[K, V, C]) To(hi K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, _hi: including(hi)}
+	return RangeFunc[K, V, C]{m: m, hi: including(hi)}
 }
 
-// Below returns a Range with upper bound hi, exclusive, and no lower bound.
+// Below returns a RangeFunc with upper bound hi, exclusive, and no lower bound.
 func (m *MapGeneric[K, V, C]) Below(hi K) RangeFunc[K, V, C] {
-	return RangeFunc[K, V, C]{m: m, _hi: excluding(hi)}
-}
-
-// A Range is a subsequence of keys in a [Map].
-type Range[K cmp.Ordered, V any] struct {
-	m        *MapInline[K, V]
-	_lo, _hi bound[K]
+	return RangeFunc[K, V, C]{m: m, hi: excluding(hi)}
 }
 
 // A RangeFunc is a subsequence of keys in a [MapFunc].
 type RangeFunc[K, V any, C Comparer[K]] struct {
-	m        *MapGeneric[K, V, C]
-	_lo, _hi bound[K]
-}
-
-type _range[K, V any] interface {
-	lo() bound[K]
-	hi() bound[K]
-	inHi(K) bool
-	inLo(K) bool
-	omap() omap[K, V]
+	m      *MapGeneric[K, V, C]
+	lo, hi bound[K]
 }
 
 type bound[K any] struct {
@@ -759,83 +591,34 @@ func excluding[K any](k K) bound[K] {
 	return bound[K]{k, true, false}
 }
 
-func (r Range[K, V]) omap() omap[K, V]        { return r.m }
-func (r RangeFunc[K, V, C]) omap() omap[K, V] { return r.m }
-
-func (r Range[K, V]) lo() bound[K]        { return r._lo }
-func (r RangeFunc[K, V, C]) lo() bound[K] { return r._lo }
-
-func (r Range[K, V]) hi() bound[K]        { return r._hi }
-func (r RangeFunc[K, V, C]) hi() bound[K] { return r._hi }
-
-func (r Range[K, V]) inHi(k K) bool {
-	if !r._hi.present {
-		return true
-	}
-	if r._hi.inclusive {
-		return k <= r._hi.key
-	}
-	return k < r._hi.key
-}
-
-func (r Range[K, V]) inLo(k K) bool {
-	if !r._lo.present {
-		return true
-	}
-	if r._lo.inclusive {
-		return k >= r._lo.key
-	}
-	return k > r._lo.key
-}
-
 func (r RangeFunc[K, V, C]) inHi(k K) bool {
-	if !r._hi.present {
+	if !r.hi.present {
 		return true
 	}
-	if r._hi.inclusive {
-		return r.m.cmp.Compare(k, r._hi.key) <= 0
+	if r.hi.inclusive {
+		return r.m.cmp.Compare(k, r.hi.key) <= 0
 	}
-	return r.m.cmp.Compare(k, r._hi.key) < 0
+	return r.m.cmp.Compare(k, r.hi.key) < 0
 }
 
 func (r RangeFunc[K, V, C]) inLo(k K) bool {
-	if !r._lo.present {
+	if !r.lo.present {
 		return true
 	}
-	if r._lo.inclusive {
-		return r.m.cmp.Compare(k, r._lo.key) >= 0
+	if r.lo.inclusive {
+		return r.m.cmp.Compare(k, r.lo.key) >= 0
 	}
-	return r.m.cmp.Compare(k, r._lo.key) > 0
-}
-
-// To returns a Range with upper bound hi, inclusive and the same lower bound as r.
-// It panics if r already has an upper bound.
-func (r Range[K, V]) To(hi K) Range[K, V] {
-	if r._hi.present {
-		panic("range already has an upper bound")
-	}
-	r._hi = including(hi)
-	return r
-}
-
-// Below returns a Range with upper bound hi, exclusive and the same lower bound as r.
-// It panics if r already has an upper bound.
-func (r Range[K, V]) Below(hi K) Range[K, V] {
-	if r._hi.present {
-		panic("range already has an upper bound")
-	}
-	r._hi = excluding(hi)
-	return r
+	return r.m.cmp.Compare(k, r.lo.key) > 0
 }
 
 // To returns a RangeFunc with upper bound hi, inclusive and the same lower bound
 // as r.
 // It panics if r already has an upper bound.
 func (r RangeFunc[K, V, C]) To(hi K) RangeFunc[K, V, C] {
-	if r._hi.present {
+	if r.hi.present {
 		panic("range already has an upper bound")
 	}
-	r._hi = including(hi)
+	r.hi = including(hi)
 	return r
 }
 
@@ -843,46 +626,39 @@ func (r RangeFunc[K, V, C]) To(hi K) RangeFunc[K, V, C] {
 // as r.
 // It panics if r already has an upper bound.
 func (r RangeFunc[K, V, C]) Below(hi K) RangeFunc[K, V, C] {
-	if r._hi.present {
+	if r.hi.present {
 		panic("range already has an upper bound")
 	}
-	r._hi = excluding(hi)
+	r.hi = excluding(hi)
 	return r
 }
 
 // Min returns the minimum key from r's underlying map that is in r and true.
 // If m is empty, the second return value is false.
-func (r Range[K, V]) Min() (K, bool) { return rmin(r) }
-
-// Min returns the minimum key from r's underlying map that is in r and true.
-// If m is empty, the second return value is false.
-func (r RangeFunc[K, V, C]) Min() (K, bool) { return rmin(r) }
-
-func rmin[K, V any](r _range[K, V]) (K, bool) {
-	var z K
-	if x := minNode(r); x != nil {
+func (r RangeFunc[K, V, C]) Min() (K, bool) {
+	if x := r.minNode(); x != nil {
 		return x.key, true
 	}
-	return z, false
+	return *new(K), false
 }
 
 // minNode returns the node with the smallest key in r,
 // or nil if r is empty.
-func minNode[K, V any](r _range[K, V]) *node[K, V] {
-	x := *r.omap().root()
+func (r RangeFunc[K, V, C]) minNode() *node[K, V] {
+	x := r.m.root
 	if x == nil {
 		return nil
 	}
-	if !r.lo().present {
+	if !r.lo.present {
 		x = x.minNode()
 		if r.inHi(x.key) {
 			return x
 		}
 		return nil
 	}
-	n, eq := findGE(r.omap(), r.lo().key)
-	if eq && !r.lo().inclusive {
-		n = n.next(r.omap(), false)
+	n, eq := r.m.findGE(r.lo.key)
+	if eq && !r.lo.inclusive {
+		n = r.m.nextNode(n, false)
 	}
 	if n == nil || !r.inHi(n.key) {
 		return nil
@@ -892,37 +668,30 @@ func minNode[K, V any](r _range[K, V]) *node[K, V] {
 
 // Max returns the maximum key from r's underlying map that is in r and true.
 // If m is empty, the second return value is false.
-func (r Range[K, V]) Max() (K, bool) { return rmax(r) }
-
-// Max returns the maximum key from r's underlying map that is in r and true.
-// If m is empty, the second return value is false.
-func (r RangeFunc[K, V, C]) Max() (K, bool) { return rmax(r) }
-
-func rmax[K, V any](r _range[K, V]) (K, bool) {
-	var z K
-	if x := maxNode(r); x != nil {
+func (r RangeFunc[K, V, C]) Max() (K, bool) {
+	if x := r.maxNode(); x != nil {
 		return x.key, true
 	}
-	return z, false
+	return *new(K), false
 }
 
 // maxNode returns the node with the largest key in r,
 // or nil if r is empty.
-func maxNode[K, V any](r _range[K, V]) *node[K, V] {
-	x := *r.omap().root()
+func (r RangeFunc[K, V, C]) maxNode() *node[K, V] {
+	x := r.m.root
 	if x == nil {
 		return nil
 	}
-	if !r.hi().present {
+	if !r.hi.present {
 		x = x.maxNode()
 		if r.inLo(x.key) {
 			return x
 		}
 		return nil
 	}
-	n, eq := findLE(r.omap(), r.hi().key)
-	if eq && !r.hi().inclusive {
-		n = n.prev(r.omap(), false)
+	n, eq := r.m.findLE(r.hi.key)
+	if eq && !r.hi.inclusive {
+		n = r.m.prevNode(n, false)
 	}
 	if n == nil || !r.inLo(n.key) {
 		return nil
@@ -931,77 +700,59 @@ func maxNode[K, V any](r _range[K, V]) *node[K, V] {
 }
 
 // Clear deletes all the entries in r from r's underlying map.
-func (r Range[K, V]) Clear() {
-	deleteRange(r.m, r.lo(), r.hi())
-	r.m._gen++
-}
-
-// Clear deletes all the entries in r from r's underlying map.
 func (r RangeFunc[K, V, C]) Clear() {
-	deleteRange(r.m, r.lo(), r.hi())
-	r.m._gen++
+	r.m.deleteRange(r.lo, r.hi)
+	r.m.gen++
 }
 
 // All returns an iterator over r's underlying map from smallest to largest key in r.
 // See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r Range[K, V]) All() iter.Seq2[K, V] { return rall(r) }
-
-// All returns an iterator over r's underlying map from smallest to largest key in r.
-// See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r RangeFunc[K, V, C]) All() iter.Seq2[K, V] { return rall(r) }
-
-func rall[K, V any](r _range[K, V]) iter.Seq2[K, V] {
+func (r RangeFunc[K, V, C]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		m := r.omap()
-		x := *m.root()
+		m := r.m
+		x := m.root
 		if x == nil {
 			return
 		}
-		if !r.lo().present {
+		if !r.lo.present {
 			x = x.minNode()
 		} else {
-			n, eq := findGE(m, r.lo().key)
-			if eq && !r.lo().inclusive {
-				n = n.next(m, false)
+			n, eq := m.findGE(r.lo.key)
+			if eq && !r.lo.inclusive {
+				n = m.nextNode(n, false)
 			}
 			x = n
 		}
-		gen := m.gen()
+		gen := m.gen
 		for x != nil && r.inHi(x.key) && yield(x.key, x.val) {
-			x = x.next(m, gen != m.gen())
-			gen = m.gen()
+			x = m.nextNode(x, gen != m.gen)
+			gen = m.gen
 		}
 	}
 }
 
 // Backward returns an iterator over r's underlying map from largest to smallest key in r.
 // See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r Range[K, V]) Backward() iter.Seq2[K, V] { return rbackward(r) }
-
-// Backward returns an iterator over r's underlying map from largest to smallest key in r.
-// See [Map.All] for the guarantee provided if m is modified during the iteration.
-func (r RangeFunc[K, V, C]) Backward() iter.Seq2[K, V] { return rbackward(r) }
-
-func rbackward[K, V any](r _range[K, V]) iter.Seq2[K, V] {
+func (r RangeFunc[K, V, C]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		m := r.omap()
-		x := *m.root()
+		m := r.m
+		x := m.root
 		if x == nil {
 			return
 		}
-		if !r.hi().present {
+		if !r.hi.present {
 			x = x.maxNode()
 		} else {
-			n, eq := findLE(m, r.hi().key)
-			if eq && !r.hi().inclusive {
-				n = n.prev(m, false)
+			n, eq := m.findLE(r.hi.key)
+			if eq && !r.hi.inclusive {
+				n = m.prevNode(n, false)
 			}
 			x = n
 		}
-		gen := m.gen()
+		gen := m.gen
 		for x != nil && r.inLo(x.key) && yield(x.key, x.val) {
-			x = x.prev(m, gen != m.gen())
-			gen = m.gen()
+			x = m.prevNode(x, gen != m.gen)
+			gen = m.gen
 		}
 	}
 }
